@@ -5,6 +5,7 @@ import { mfaVerifyBodySchema, type AuthenticateResult } from "@schemavaults/auth
 import { publicAccess, withOpenApi } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import captureServerException from "@/lib/captureServerException";
+import { refuseCrossSiteCredentialPost } from "@/lib/csrf";
 import {
   AuthenticateBadRequest,
   AuthenticatedOrEmailVerificationRequiredResult,
@@ -35,7 +36,7 @@ export const verifyMfaChallenge = defineOperation({
   path: ROUTE,
   summary: "Complete a login MFA challenge",
   description:
-    "Second step of a login that answered `mfa_required`: presents a TOTP code, a passkey assertion or a recovery code for the pending challenge. Each wrong proof costs one of the challenge's attempts; when they run out (or the challenge expired) the answer is 410 and the user must log in again. On success the challenge is deleted and the same authorization code + session cookie a password-only login would have produced are issued — including the `email_verification_required` outcome for a third-party `client_app_id` while the account's e-mail address is unverified. Rate limited per IP (20 per hour), and failed proofs count against a per-account budget shared with the step-up proofs (10 per hour, across every IP and challenge): while it is spent the answer is 429.",
+    "Second step of a login that answered `mfa_required`: presents a TOTP code, a passkey assertion or a recovery code for the pending challenge. Each wrong proof costs one of the challenge's attempts; when they run out (or the challenge expired) the answer is 410 and the user must log in again. On success the challenge is deleted and the same authorization code + session cookie a password-only login would have produced are issued — including the `email_verification_required` outcome for a third-party `client_app_id` while the account's e-mail address is unverified. Rate limited per IP (20 per hour), and failed proofs count against a per-account budget shared with the step-up proofs (10 per hour, across every IP and challenge): while it is spent the answer is 429. Login CSRF protection, as on `POST /api/auth/login`: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` or `Sec-Fetch-Site`) are refused (403).",
   tags: [API_TAGS.authentication],
   auth: publicAccess("The challenge id issued by `POST /api/auth/login` is the credential."),
   request: {
@@ -61,9 +62,18 @@ export const verifyMfaChallenge = defineOperation({
       description: "The proof was wrong; `message` says how many attempts remain",
       schema: AuthenticateFailureResult,
     },
+    403: {
+      description: "The request came from another origin (`Origin` / `Sec-Fetch-Site`)",
+      schema: AuthenticateFailureResult,
+    },
     410: {
       description: "The challenge expired, was already completed, or exhausted its attempts",
       schema: MfaChallengeExpiredResult,
+    },
+    415: {
+      description:
+        "The body is not labelled `application/json` (refused before it is read: login CSRF protection)",
+      schema: AuthenticateFailureResult,
     },
     ...authRateLimitedResponse,
     500: {
@@ -74,6 +84,11 @@ export const verifyMfaChallenge = defineOperation({
   handler: async (ctx) => {
     const req: NextRequest =
       ctx.request instanceof NextRequest ? ctx.request : toNextRequest(ctx.request);
+
+    // Login CSRF: an attacker who completed the password step of their own
+    // MFA account could otherwise post the second step from another site.
+    const refused = refuseCrossSiteCredentialPost(req);
+    if (refused) return refused;
 
     const ip = extractClientIp(req);
     if (!ip) return ipRequiredResponse();

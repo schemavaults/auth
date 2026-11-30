@@ -5,6 +5,7 @@ import { normalizedEmailSchema, type AuthenticateResult } from "@schemavaults/au
 import { publicAccess, z } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import captureServerException from "@/lib/captureServerException";
+import { refuseCrossSiteCredentialPost } from "@/lib/csrf";
 import {
   AuthenticateBadRequest,
   AuthenticateFailureResult,
@@ -55,7 +56,7 @@ export const login = defineOperation({
   path: ROUTE,
   summary: "Log in with email and password",
   description:
-    "Verifies the credentials and starts a PKCE authorization-code grant for `client_app_id`: on success the authorization code is bound to the code challenge, the `redirect_uri`, the granted scopes and the nonce, and the auth server's HTTP-only session cookie is set. Accounts with a verified second factor get an `mfa_required` challenge instead (complete it at `POST /api/auth/mfa/verify`). A third-party `client_app_id` gets `email_verification_required` (session cookie set, no code) while the account's e-mail address is unverified and the `require_email_verification_for_third_party_apps` server setting is on. Wrong credentials and unknown accounts answer the same 401. Rate limited (429): 5 attempts per IP + e-mail address per 15 minutes, and failed attempts lock out the IP + address pair (10 per 30 minutes), the address from every IP (30 per hour) and the IP across every address (100 per hour). A completed password reset ends the address's lockouts.",
+    "Verifies the credentials and starts a PKCE authorization-code grant for `client_app_id`: on success the authorization code is bound to the code challenge, the `redirect_uri`, the granted scopes and the nonce, and the auth server's HTTP-only session cookie is set. Accounts with a verified second factor get an `mfa_required` challenge instead (complete it at `POST /api/auth/mfa/verify`). A third-party `client_app_id` gets `email_verification_required` (session cookie set, no code) while the account's e-mail address is unverified and the `require_email_verification_for_third_party_apps` server setting is on. Wrong credentials and unknown accounts answer the same 401. Rate limited (429): 5 attempts per IP + e-mail address per 15 minutes, and failed attempts lock out the IP + address pair (10 per 30 minutes), the address from every IP (30 per hour) and the IP across every address (100 per hour). A completed password reset ends the address's lockouts. Login CSRF protection: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` or `Sec-Fetch-Site`) are refused (403), so no other site can sign a browser in.",
   tags: [API_TAGS.authentication],
   auth: publicAccess(
     "Credentials travel in the body. An existing auth server session cookie is only used to refuse signing in as a different user.",
@@ -84,7 +85,13 @@ export const login = defineOperation({
       schema: AuthenticateFailureResult,
     },
     403: {
-      description: "The account is disabled, or the browser already holds another user's session",
+      description:
+        "The account is disabled, the browser already holds another user's session, or the request came from another origin (`Origin` / `Sec-Fetch-Site`)",
+      schema: AuthenticateFailureResult,
+    },
+    415: {
+      description:
+        "The body is not labelled `application/json` (refused before it is read: login CSRF protection)",
       schema: AuthenticateFailureResult,
     },
     ...authRateLimitedResponse,
@@ -97,6 +104,10 @@ export const login = defineOperation({
     const { environment } = ctx.context;
     const req: NextRequest =
       ctx.request instanceof NextRequest ? ctx.request : toNextRequest(ctx.request);
+
+    // Login CSRF: refuse form posts and other origins before anything else.
+    const refused = refuseCrossSiteCredentialPost(req);
+    if (refused) return refused;
 
     // Ensure body is valid JSON
     let body_json: unknown;
