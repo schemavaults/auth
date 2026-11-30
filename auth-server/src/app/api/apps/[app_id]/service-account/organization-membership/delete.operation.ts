@@ -8,10 +8,14 @@ import {
 } from "@/lib/api/domain-schemas/apps";
 import { ErrorResponse, sessionErrorResponses, validationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
+import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import { SchemaVaultsAppRegistry } from "@/lib/auth-db/apps";
 import captureServerException from "@/lib/captureServerException";
 import loadAppForManagement from "@/lib/load-app-for-management";
-import { summarizeServiceAccountOrganizationMembership } from "../service-account-summary";
+import {
+  owningOrganizationIdOfApp,
+  summarizeServiceAccountOrganizationMembership,
+} from "../service-account-summary";
 import { SERVICE_ACCOUNT_ORGANIZATION_MEMBERSHIP_ROUTE } from "./shared";
 
 export const deleteAppServiceAccountOrganizationMembership = defineOperation({
@@ -19,7 +23,7 @@ export const deleteAppServiceAccountOrganizationMembership = defineOperation({
   path: "/api/apps/{app_id}/service-account/organization-membership",
   summary: "Remove an app's service account from its organization",
   description:
-    "Takes the client application's service account out of the organization that owns the app: organization membership checks (including resource servers' role lookups) no longer find it. Access tokens already issued to it stay valid until they expire. Requires management access; hardcoded apps cannot be configured.",
+    "Takes the client application's service account out of the organization that owns the app: organization membership checks (including resource servers' role lookups) no longer find it. Access tokens already issued to it stay valid until they expire. Recorded in the organization's audit log (`organization.service_account_removed`). Requires management access; hardcoded apps cannot be configured.",
   tags: [API_TAGS.apps],
   auth: requireAuth({ schemes: sessionSchemes }),
   request: { params: appIdParams },
@@ -52,11 +56,25 @@ export const deleteAppServiceAccountOrganizationMembership = defineOperation({
 
     try {
       const appRegistry = new SchemaVaultsAppRegistry(db);
+      const service_account = await appRegistry.getServiceAccount(app_id);
       const deleted: boolean = await appRegistry.deleteServiceAccountOrganizationRole(app_id);
       if (!deleted) {
         return ctx.json(404, {
           success: false,
           message: "This app's service account is not a member of an organization",
+        });
+      }
+      // The membership only counted while an organization owned the app.
+      const organization_id: string | null = owningOrganizationIdOfApp(guard.app);
+      if (organization_id !== null) {
+        await recordAuditEvent(db, {
+          event_type: "organization.service_account_removed",
+          actor: user,
+          subject: service_account ? { uid: service_account.uid, email: service_account.email } : null,
+          organization_id,
+          client_app_id: app_id,
+          request: ctx.request,
+          details: { app_id },
         });
       }
       return ctx.json(200, {

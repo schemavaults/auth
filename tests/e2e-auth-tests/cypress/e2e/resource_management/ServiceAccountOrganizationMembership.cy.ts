@@ -1,13 +1,15 @@
 // Organization membership of an organization-owned app's SERVICE ACCOUNT
 // (PUT / DELETE /api/apps/[app_id]/service-account/organization-membership,
-// migration 00043). Service accounts cannot accept invitations and are
-// refused by direct member assignment, so an app's managers opt the
-// service account into the organization that owns the app. The membership
+// migrations 00043 and 00059). Service accounts cannot accept invitations
+// and are refused by direct member assignment, so an app's managers opt the
+// service account into the organization that owns the app, as a `member`
+// only: organization roles such as `owner` are for people. The membership
 // is what resource servers see through
 // GET /api/resource-server/organizations/[organization_id]/members/[uid]/role
 // (the lookup behind the server SDK's organization route guards), so this
 // spec drives it from the API server's side with a JWKS access assertion,
-// as ResourceServerOrganizationMemberRole.cy.ts does for people.
+// as ResourceServerOrganizationMemberRole.cy.ts does for people. Changes
+// are recorded in the organization's audit log.
 
 interface MemberRoleResponseBody {
   success: boolean;
@@ -24,8 +26,24 @@ interface OrganizationMembership {
 interface ServiceAccountResponseBody {
   success: boolean;
   message?: string;
+  error?: string;
+  issues?: { location: string; path: string; message: string; code: string }[];
   service_account?: { uid: string } | null;
   organization_membership?: OrganizationMembership;
+}
+
+interface AuditLogEntry {
+  event_type: string;
+  actor: { uid: string | null; email: string | null } | null;
+  subject: { uid: string | null; email: string | null } | null;
+  organization_id: string | null;
+  client_app_id: string | null;
+  details: Record<string, unknown> | null;
+}
+
+interface AuditLogResponseBody {
+  success: boolean;
+  data?: { entries: AuditLogEntry[]; next_cursor: string | null };
 }
 
 // Module marker: keeps this spec's top-level interfaces file-scoped.
@@ -170,6 +188,22 @@ function deleteMembership(app_id: string): Cypress.Chainable<Cypress.Response<Se
   });
 }
 
+/** The organization's audit log entries about the fixture app's service account, newest first. */
+function serviceAccountAuditEvents(f: Fixture): Cypress.Chainable<AuditLogEntry[]> {
+  return cy
+    .request<AuditLogResponseBody>({
+      method: "GET",
+      url: `/api/organizations/${f.organization_id}/audit-log?limit=100`,
+    })
+    .then((response) => {
+      expect(response.status).to.eq(200);
+      const entries: AuditLogEntry[] = (response.body.data?.entries ?? []).filter(
+        (e) => e.event_type.startsWith("organization.service_account_") && e.client_app_id === f.app_id,
+      );
+      return cy.wrap(entries, { log: false });
+    });
+}
+
 describe("Service account organization membership", () => {
   // Built once in before(); the tests that recreate the service account replace its uid.
   let f: Fixture;
@@ -221,7 +255,7 @@ describe("Service account organization membership", () => {
     });
   });
 
-  it("makes the service account a member, then an owner, then removes it", () => {
+  it("makes the service account a member, then removes it", () => {
     // The role defaults to `member`.
     putMembership(f.app_id, {}).then((response) => {
       expect(response.status).to.eq(200);
@@ -235,8 +269,11 @@ describe("Service account organization membership", () => {
     resourceServerRole(f, f.service_account_uid).should("eq", "member");
     getServiceAccount(f.app_id).its("body.organization_membership.role").should("eq", "member");
 
-    putMembership(f.app_id, { role: "owner" }).its("status").should("eq", 200);
-    resourceServerRole(f, f.service_account_uid).should("eq", "owner");
+    // Saving it again is accepted and changes nothing.
+    putMembership(f.app_id, { role: "member" }).then((response) => {
+      expect(response.status).to.eq(200);
+      expect(response.body.organization_membership?.role).to.eq("member");
+    });
 
     deleteMembership(f.app_id).then((response) => {
       expect(response.status).to.eq(200);
@@ -255,6 +292,51 @@ describe("Service account organization membership", () => {
       });
     }
     resourceServerRole(f, f.service_account_uid).should("eq", null);
+  });
+
+  it("refuses the owner role: a service account is only ever a member", () => {
+    putMembership(f.app_id, { role: "owner" }).then((response) => {
+      expect(response.status).to.eq(400);
+      expect(response.body.success).to.eq(false);
+      expect(response.body.error).to.eq("validation_error");
+      const issue = response.body.issues?.find((i) => i.path === "role");
+      expect(issue?.message).to.contain("organization roles such as 'owner' are for people");
+    });
+    resourceServerRole(f, f.service_account_uid).should("eq", null);
+
+    // Nor can a member be promoted.
+    putMembership(f.app_id, { role: "member" }).its("status").should("eq", 200);
+    putMembership(f.app_id, { role: "owner" }).its("status").should("eq", 400);
+    resourceServerRole(f, f.service_account_uid).should("eq", "member");
+    getServiceAccount(f.app_id).its("body.organization_membership.role").should("eq", "member");
+  });
+
+  it("records joining and leaving in the organization's audit log", () => {
+    // beforeEach took the service account out of the organization already.
+    serviceAccountAuditEvents(f).then((before) => {
+      putMembership(f.app_id, {}).its("status").should("eq", 200);
+      // Saving the membership it already has is not an event.
+      putMembership(f.app_id, { role: "member" }).its("status").should("eq", 200);
+      deleteMembership(f.app_id).its("status").should("eq", 200);
+      // Removing a membership that does not exist is not one either.
+      deleteMembership(f.app_id).its("status").should("eq", 404);
+
+      serviceAccountAuditEvents(f).then((after) => {
+        const recorded = after.slice(0, after.length - before.length);
+        expect(recorded.map((e) => e.event_type)).to.deep.eq([
+          "organization.service_account_removed",
+          "organization.service_account_added",
+        ]);
+        for (const entry of recorded) {
+          expect(entry.organization_id).to.eq(f.organization_id);
+          expect(entry.client_app_id).to.eq(f.app_id);
+          expect(entry.subject?.uid, "the service account").to.eq(f.service_account_uid);
+          expect(entry.actor?.uid, "the signed-in superuser").to.be.a("string");
+        }
+        const [, added] = recorded;
+        expect(added?.details).to.deep.eq({ app_id: f.app_id, role: "member" });
+      });
+    });
   });
 
   it("requires management access to the app", () => {
@@ -286,7 +368,7 @@ describe("Service account organization membership", () => {
   }
 
   it("is cleared with the service account: a recreated one starts outside the organization", () => {
-    putMembership(f.app_id, { role: "owner" }).its("status").should("eq", 200);
+    putMembership(f.app_id, { role: "member" }).its("status").should("eq", 200);
     cy.request({ method: "DELETE", url: `/api/apps/${f.app_id}/service-account` })
       .its("status")
       .should("eq", 200);
@@ -353,18 +435,32 @@ describe("Service account organization membership", () => {
         f.service_account_uid = uid.trim();
       });
 
-    // Picking a role sends nothing until Save.
-    cy.get('[data-testid="service-account-organization-role-save"]').should("be.disabled");
-    cy.get('[data-testid="service-account-organization-role"]').click();
-    cy.get('[data-testid="service-account-organization-role-option-member"]').click();
-    cy.get('[data-testid="service-account-organization-role"]').should("contain.text", "Member");
+    // A switch, not a role select: a service account is only ever a member.
+    cy.get('[data-testid="service-account-organization-membership-member-only"]').should(
+      "contain.text",
+      "organization roles such as owner are for people",
+    );
+    cy.get('[data-testid="service-account-organization-membership"]')
+      .contains("Owner")
+      .should("not.exist");
+
+    // Flipping the switch sends nothing until Save.
+    cy.get('[data-testid="service-account-organization-membership-save"]').should("be.disabled");
+    cy.get('[data-testid="service-account-organization-membership-switch"]')
+      .should("have.attr", "aria-checked", "false")
+      .click();
+    cy.get('[data-testid="service-account-organization-membership-switch"]').should(
+      "have.attr",
+      "aria-checked",
+      "true",
+    );
     cy.get("@saveMembership.all").should("have.length", 0);
     cy.get('[data-testid="service-account-organization-membership-status"]').should(
       "contain.text",
       "not a member",
     );
 
-    cy.get('[data-testid="service-account-organization-role-save"]').should("be.enabled").click();
+    cy.get('[data-testid="service-account-organization-membership-save"]').should("be.enabled").click();
     cy.wait("@saveMembership").then((interception) => {
       expect(interception.request.body).to.deep.eq({ role: "member" });
       expect(interception.response?.statusCode).to.eq(200);
@@ -372,7 +468,7 @@ describe("Service account organization membership", () => {
     cy.get('[data-testid="service-account-organization-membership-status"]')
       .should("not.contain.text", "not a member")
       .and("contain.text", "a member of");
-    cy.get('[data-testid="service-account-organization-role-save"]').should("be.disabled");
+    cy.get('[data-testid="service-account-organization-membership-save"]').should("be.disabled");
     cy.wrap(null, { log: false }).then(() =>
       resourceServerRole(f, f.service_account_uid).should("eq", "member"),
     );

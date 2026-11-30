@@ -42,6 +42,8 @@ export const auditEventTypes = [
   "organization.member_added",
   "organization.member_role_changed",
   "organization.member_removed",
+  "organization.service_account_added",
+  "organization.service_account_removed",
   "organization.mfa_requirement_enabled",
   "organization.mfa_requirement_updated",
   "organization.mfa_requirement_disabled",

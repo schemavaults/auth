@@ -12,7 +12,7 @@ import type { AppClientSecret } from "./app-client-secrets-table";
 import type { AppServiceAccountOrganizationRole } from "./app-service-account-organization-roles-table";
 import type { GetOrCreateAppServiceAccountResult } from "./app-service-accounts";
 import type { UserDocument } from "@/lib/auth-db/users";
-import type { AssignableOrganizationMembershipRole, OrganizationID, UserData } from "@schemavaults/auth-common";
+import type { OrganizationID, ServiceAccountOrganizationMembershipRole, UserData } from "@schemavaults/auth-common";
 import type { Kysely } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
 import listApps from "./list-apps";
@@ -201,9 +201,13 @@ export class SchemaVaultsAppRegistry {
     return await fn(this.db, app_id);
   }
 
+  /**
+   * Make the app's service account a (virtual) member of the organization
+   * that owns the app. `member` is the only role a service account holds.
+   */
   public async setServiceAccountOrganizationRole(
     app_id: AppId,
-    role: AssignableOrganizationMembershipRole,
+    role: ServiceAccountOrganizationMembershipRole,
     updated_by: string | null,
   ): Promise<void> {
     const fn = await import("./app-service-account-organization-roles").then(

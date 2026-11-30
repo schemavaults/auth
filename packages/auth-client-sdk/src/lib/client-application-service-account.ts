@@ -7,13 +7,15 @@
 // app's managers inspect it, create it ahead of time (so its uid can be
 // granted permissions on resource servers up front), remove it, and make
 // the service account of an organization-owned app a member of that
-// organization (service accounts cannot accept invitations).
+// organization (service accounts cannot accept invitations). A service
+// account only ever joins as a `member`: organization roles such as
+// `owner` are for people.
 
 import type { ISchemaVaultsAuthClientAdapter } from "@/types/ISchemaVaultsAuthClientAdapter";
 import { appIdSchema, type AppId } from "@schemavaults/app-definitions";
 import {
-  assignableOrganizationMembershipRoles,
-  type AssignableOrganizationMembershipRole,
+  isServiceAccountOrganizationMembershipRole,
+  type ServiceAccountOrganizationMembershipRole,
 } from "@schemavaults/auth-common";
 
 export interface ClientApplicationServiceAccount {
@@ -40,8 +42,8 @@ export interface ClientApplicationServiceAccountOrganizationMembership {
   available: boolean;
   /** The organization that owns the app; null when it is not organization-owned. */
   organization_id: string | null;
-  /** The service account's role in that organization; null when it is not a member. */
-  role: AssignableOrganizationMembershipRole | null;
+  /** The service account's role in that organization (always `member`); null when it is not a member. */
+  role: ServiceAccountOrganizationMembershipRole | null;
 }
 
 export interface ClientApplicationServiceAccountStatus {
@@ -127,15 +129,6 @@ function parseServiceAccount(raw: unknown): ClientApplicationServiceAccount {
   };
 }
 
-function isAssignableRole(
-  role: unknown,
-): role is AssignableOrganizationMembershipRole {
-  return (
-    typeof role === "string" &&
-    (assignableOrganizationMembershipRoles as readonly string[]).includes(role)
-  );
-}
-
 function parseOrganizationMembership(
   raw: unknown,
 ): ClientApplicationServiceAccountOrganizationMembership {
@@ -157,7 +150,9 @@ function parseOrganizationMembership(
       typeof membership.organization_id === "string"
         ? membership.organization_id
         : null,
-    role: isAssignableRole(membership.role) ? membership.role : null,
+    role: isServiceAccountOrganizationMembershipRole(membership.role)
+      ? membership.role
+      : null,
   };
 }
 
@@ -325,8 +320,10 @@ async function parseOrganizationMembershipUpdate(
 
 /**
  * Make the service account of an organization-owned app a member of the
- * organization that owns the app (or change its role). Refused for apps
- * that are not organization-owned.
+ * organization that owns the app. `member` is the only role a service
+ * account can hold; the server refuses any other (`owner` included), and
+ * so does this function, without calling it. Refused for apps that are not
+ * organization-owned.
  */
 export async function setClientApplicationServiceAccountOrganizationMembership({
   adapter,
@@ -334,11 +331,13 @@ export async function setClientApplicationServiceAccountOrganizationMembership({
   app_id,
   role = "member",
 }: IClientApplicationServiceAccountOpts & {
-  role?: AssignableOrganizationMembershipRole;
+  role?: ServiceAccountOrganizationMembershipRole;
 }): Promise<UpdatedClientApplicationServiceAccountOrganizationMembership> {
   await assertValidAppId(app_id);
-  if (!isAssignableRole(role)) {
-    throw new TypeError("Invalid organization role");
+  if (!isServiceAccountOrganizationMembershipRole(role)) {
+    throw new TypeError(
+      "A service account can only be a member of its organization: organization roles such as 'owner' are for people",
+    );
   }
 
   const response = await adapter.fetch(

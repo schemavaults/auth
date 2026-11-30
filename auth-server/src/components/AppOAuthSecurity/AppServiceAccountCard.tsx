@@ -5,10 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { AppId } from "@schemavaults/app-definitions";
 import {
-  assignableOrganizationMembershipRoles,
-  type AssignableOrganizationMembershipRole,
-} from "@schemavaults/auth-common";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -25,11 +21,7 @@ import {
   CardHeader,
   CardTitle,
   Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Switch,
   useToast,
 } from "@schemavaults/ui";
 import { useAuth } from "@schemavaults/auth-react-provider";
@@ -37,87 +29,48 @@ import { LocalDateTime } from "@schemavaults/auth-ui";
 import { Bot, Building2, Save, Trash2 } from "lucide-react";
 import type { ServiceAccountOrganizationMembershipSummary } from "@/lib/ownership/service-account-organization-membership";
 
-/** Select value for "not a member" (roles are the other values). */
-const NOT_A_MEMBER = "none";
-
-const ORGANIZATION_ROLE_LABELS: Record<AssignableOrganizationMembershipRole, string> = {
-  member: "Member",
-  owner: "Owner",
-};
-
-function isAssignableRole(value: string): value is AssignableOrganizationMembershipRole {
-  return (assignableOrganizationMembershipRoles as readonly string[]).includes(value);
-}
-
-interface OrganizationRoleFormProps {
+interface OrganizationMembershipFormProps {
   organization_id: string;
-  /** The saved role, or NOT_A_MEMBER. */
-  saved_role: string;
+  /** Whether the service account is a member, as saved. */
+  saved_member: boolean;
   busy: boolean;
-  onSave: (role: string) => void;
+  onSave: (member: boolean) => void;
 }
 
 /**
- * Role select of the service account in the owning organization. Picking
- * a role only changes the selection: nothing is sent until "Save". The
- * card keys it on the saved role, so the selection resets whenever the
- * saved role changes.
+ * Membership switch of the service account in the owning organization.
+ * Flipping it only changes the selection: nothing is sent until "Save".
+ * The card keys it on the saved state, so the selection resets whenever
+ * the saved state changes. A service account is only ever a `member`.
  */
-const OrganizationRoleForm: FC<OrganizationRoleFormProps> = ({
+const OrganizationMembershipForm: FC<OrganizationMembershipFormProps> = ({
   organization_id,
-  saved_role,
+  saved_member,
   busy,
   onSave,
 }): ReactElement => {
-  const [selected_role, setSelectedRole] = useState<string>(saved_role);
+  const [member, setMember] = useState<boolean>(saved_member);
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor="service-account-organization-role">
-        Role in {organization_id}
+    <div className="flex flex-row flex-wrap items-center gap-3">
+      <Switch
+        id="service-account-organization-membership-switch"
+        checked={member}
+        onCheckedChange={(checked) => setMember(checked === true)}
+        disabled={busy}
+        data-testid="service-account-organization-membership-switch"
+      />
+      <Label htmlFor="service-account-organization-membership-switch">
+        Member of {organization_id}
       </Label>
-      <div className="flex flex-row flex-wrap items-center gap-2">
-        <Select
-          value={selected_role}
-          onValueChange={setSelectedRole}
-          disabled={busy}
-        >
-          <SelectTrigger
-            id="service-account-organization-role"
-            className="w-56"
-            data-testid="service-account-organization-role"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem
-              value={NOT_A_MEMBER}
-              data-testid={`service-account-organization-role-option-${NOT_A_MEMBER}`}
-            >
-              Not a member
-            </SelectItem>
-            {assignableOrganizationMembershipRoles.map(
-              (role: AssignableOrganizationMembershipRole): ReactElement => (
-                <SelectItem
-                  key={role}
-                  value={role}
-                  data-testid={`service-account-organization-role-option-${role}`}
-                >
-                  {ORGANIZATION_ROLE_LABELS[role]}
-                </SelectItem>
-              ),
-            )}
-          </SelectContent>
-        </Select>
-        <Button
-          disabled={busy || selected_role === saved_role}
-          onClick={() => onSave(selected_role)}
-          data-testid="service-account-organization-role-save"
-        >
-          <Save className="h-4 w-4 mr-2" />
-          Save
-        </Button>
-      </div>
+      <Button
+        disabled={busy || member === saved_member}
+        onClick={() => onSave(member)}
+        data-testid="service-account-organization-membership-save"
+      >
+        <Save className="h-4 w-4 mr-2" />
+        Save
+      </Button>
     </div>
   );
 };
@@ -214,10 +167,10 @@ export const AppServiceAccountCard: FC<AppServiceAccountCardProps> = ({
     });
   }
 
-  const saved_role: string = organization_membership.role ?? NOT_A_MEMBER;
+  const saved_member: boolean = organization_membership.role !== null;
 
-  function saveOrganizationRole(value: string): void {
-    if (value === saved_role) {
+  function saveOrganizationMembership(member: boolean): void {
+    if (member === saved_member) {
       return;
     }
     startTransition(async () => {
@@ -226,10 +179,10 @@ export const AppServiceAccountCard: FC<AppServiceAccountCardProps> = ({
         if (!authClient) {
           throw new Error("Auth client is not available");
         }
-        const result = isAssignableRole(value)
+        const result = member
           ? await authClient.setClientApplicationServiceAccountOrganizationMembership(
               app_id,
-              value,
+              "member",
             )
           : await authClient.deleteClientApplicationServiceAccountOrganizationMembership(
               app_id,
@@ -372,13 +325,10 @@ export const AppServiceAccountCard: FC<AppServiceAccountCardProps> = ({
               className="text-muted-foreground"
               data-testid="service-account-organization-membership-status"
             >
-              {organization_membership.role ? (
+              {saved_member ? (
                 <>
-                  The service account is{" "}
-                  {organization_membership.role === "owner" ? "an" : "a"}{" "}
-                  <span className="font-medium text-foreground">
-                    {ORGANIZATION_ROLE_LABELS[organization_membership.role].toLowerCase()}
-                  </span>{" "}
+                  The service account is a{" "}
+                  <span className="font-medium text-foreground">member</span>{" "}
                   of{" "}
                   <Link href={`/orgs/${organization_id}`} className="text-primary hover:underline">
                     {organization_id}
@@ -400,13 +350,21 @@ export const AppServiceAccountCard: FC<AppServiceAccountCardProps> = ({
                 </>
               )}
             </p>
+            <p
+              className="text-xs text-muted-foreground"
+              data-testid="service-account-organization-membership-member-only"
+            >
+              A service account joins as a member only: organization roles
+              such as owner are for people. To let it do more at a resource
+              server, grant it that API server&apos;s scopes.
+            </p>
             {canManage && (
-              <OrganizationRoleForm
-                key={saved_role}
+              <OrganizationMembershipForm
+                key={String(saved_member)}
                 organization_id={organization_id}
-                saved_role={saved_role}
+                saved_member={saved_member}
                 busy={busy}
-                onSave={saveOrganizationRole}
+                onSave={saveOrganizationMembership}
               />
             )}
           </div>

@@ -61,6 +61,10 @@ Both are handled by triggers in the migration, so every deletion path is covered
 - Unit: `src/lib/audit-log/*.test.ts` (row building, redaction, cursors, wording).
 - E2E: `organizations/AuditLogApi.cy.ts` (who may read, redaction, pagination, the reused organization id) and `account/AccountAuditLogPage.cy.ts`.
 
+### Service accounts in an organization's log
+
+`organization.service_account_added` / `organization.service_account_removed` are recorded by `PUT` / `DELETE /api/apps/{app_id}/service-account/organization-membership` (see the `client-credentials-grant` skill): `subject` is the app's service account, `client_app_id` and `details.app_id` the app, `details.role` (always `member`) on additions. Saving the membership a service account already has records nothing, and neither does removing one from an app no organization owns any more (the membership had no effect). Removing the service account itself, which clears its membership, records no event yet.
+
 ## Not built yet
 
 - No retention job: rows are kept until their user or organization is deleted.
