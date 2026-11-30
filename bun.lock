@@ -11,7 +11,7 @@
     },
     "auth-server": {
       "name": "@schemavaults/auth-server",
-      "version": "0.72.7",
+      "version": "0.72.8",
       "dependencies": {
         "@hookform/resolvers": "5.9.1",
         "@schemavaults/app-definitions": "workspace:*",
@@ -182,7 +182,7 @@
     },
     "packages/auth-server-sdk": {
       "name": "@schemavaults/auth-server-sdk",
-      "version": "0.44.7",
+      "version": "0.44.8",
       "bin": {
         "auth-server-sdk": "./dist/cli.cjs",
       },
@@ -251,7 +251,7 @@
     },
     "packages/jwt": {
       "name": "@schemavaults/jwt",
-      "version": "0.17.8",
+      "version": "0.17.9",
       "dependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "@schemavaults/auth-common": "workspace:*",
@@ -318,7 +318,7 @@
     },
     "packages/trpc-backend-init": {
       "name": "@schemavaults/trpc-backend-init",
-      "version": "0.9.123",
+      "version": "0.9.124",
       "devDependencies": {
         "bun-types": "1.4.4",
         "tsc-alias": "1.9.0",

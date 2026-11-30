@@ -2,7 +2,7 @@ import { EncryptJWT, type CryptoKey } from "jose";
 import type { I_JWT_Keys } from "./jwt_keys";
 import { alg, enc } from "./encrypt_decrypt_alg";
 import getRefreshTokenAudience from "./get_refresh_token_audience";
-import { getExpiryDurationString, getExpiryTime } from "./expiry";
+import { getExpiryTime } from "./expiry";
 import type { CustomJWTPayload } from "./payload_data";
 import {
   type UserData,
@@ -12,6 +12,7 @@ import {
   type RefreshToken,
 } from "@schemavaults/auth-common";
 import { signJWT } from "./sign";
+import { computeJwtClaimsDigest } from "./claims-digest";
 import {
   apiServerIdSchema,
   getTokenAudienceForApiServerId,
@@ -241,6 +242,37 @@ export async function generateJWT<T extends AuthTokenTypes>(
   // An early expiry is an access-token option too, validated up front.
   const early_expiry = resolveGeneratedTokenExpiry(type, iat, opts.expires_at);
 
+  // Every claim the token will carry but `sig`, so that the signature
+  // can cover all of them (see claims-digest.ts): the JWE does not protect
+  // them from the API server the token is for, which holds the key that
+  // decrypts it and so can encrypt it again with claims of its choosing.
+  const iat_seconds: number = Math.floor(iat / 1000);
+  const exp_seconds: number = early_expiry
+    ? early_expiry.exp_seconds
+    : Math.floor(getExpiryTime(type, iat) / 1000);
+  const claims: Omit<CustomJWTPayload, "sig"> = {
+    uid: user.uid,
+    sub: userData.uid,
+    admin: user.admin ?? false,
+    email: user.email,
+    email_verified: user.email_verified ?? false,
+    aud,
+    app: client_app_id,
+    disabled: user.disabled ?? false,
+    created_at: user.created_at,
+    env,
+    iss: auth_server_url,
+    iat: iat_seconds,
+    exp: exp_seconds,
+    jti,
+    ...(typeof opts.scope === "string" && opts.scope.length > 0
+      ? { scope: opts.scope }
+      : {}),
+    ...(scope_api_server_id ? { scope_api_server_id } : {}),
+    ...(user.service_account === true ? { service_account: true } : {}),
+    ...(actor ? { act: actor } : {}),
+  };
+
   let sig: string;
   try {
     sig = await signJWT({
@@ -248,12 +280,14 @@ export async function generateJWT<T extends AuthTokenTypes>(
       signing_key,
       keyset_id,
       iat,
+      exp: exp_seconds,
       uid,
       email,
       type,
       env,
       auth_server_url,
       jti,
+      claims_sha256: await computeJwtClaimsDigest(claims),
     });
   } catch (e: unknown) {
     console.error(
@@ -292,27 +326,7 @@ export async function generateJWT<T extends AuthTokenTypes>(
   }
 
   try {
-    const additionalClaims: Partial<CustomJWTPayload> = {
-      uid: user.uid,
-      admin: user.admin ?? false,
-      email: user.email,
-      email_verified: user.email_verified ?? false,
-      aud: audience,
-      app: client_app_id,
-      disabled: user.disabled ?? false,
-      created_at: user.created_at,
-      env,
-      sig,
-      jti,
-      ...(typeof opts.scope === "string" && opts.scope.length > 0
-        ? { scope: opts.scope }
-        : {}),
-      ...(scope_api_server_id ? { scope_api_server_id } : {}),
-      ...(user.service_account === true ? { service_account: true } : {}),
-      ...(actor ? { act: actor } : {}),
-    };
-
-    const jwt = await new EncryptJWT(additionalClaims)
+    const jwt = await new EncryptJWT({ ...claims, sig })
       .setProtectedHeader({
         alg,
         enc,
@@ -320,13 +334,6 @@ export async function generateJWT<T extends AuthTokenTypes>(
         kid: `${keyset_id}-decryption`,
         aud: audience satisfies string,
       })
-      .setIssuedAt(new Date(iat))
-      .setIssuer(auth_server_url)
-      .setAudience(aud)
-      .setExpirationTime(
-        early_expiry ? early_expiry.exp_seconds : getExpiryDurationString(type),
-      )
-      .setSubject(userData.uid)
       .encrypt(encryption_key);
 
     const expiryTime: number = early_expiry

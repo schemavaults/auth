@@ -14,17 +14,27 @@ import {
 } from "@schemavaults/app-definitions";
 import isValidUuid from "@/utils/isValidUuid";
 import signVerifyAlg from "./sign_verify_alg";
+import { assertSignatureBindsTokenClaims } from "./signature-claims-binding";
 
 interface BaseVerifyJWTSignatureInputOptions<TokenType extends AuthTokenTypes> {
+  /** The `sig` JWS. */
   jwt: string;
   aud: string;
+  /** The `iat` of the token the signature was found in, in unix seconds. */
   iat: number;
   type: TokenType;
   sub: string;
   uid: string;
   env: SchemaVaultsAppEnvironment;
   auth_server_url?: string;
+  /** The `jti` of the token the signature was found in, if it has one. */
   jti?: string;
+  /**
+   * The digest of every claim of the token the signature was found in
+   * except `sig` (computeJwtClaimsDigest): the signature must cover exactly
+   * these claims (see signature-claims-binding.ts).
+   */
+  claims_sha256: string;
 }
 
 interface VerifyJWTSignatureInputWithAllKeysOptions<
@@ -163,9 +173,14 @@ export async function verifyJWTSignature<TokenType extends AuthTokenTypes>({
       );
     }
 
-    if (opts.jti && verify_result.payload.jti !== opts.jti) {
-      throw new Error("JTI mismatch between outer token and signature!");
-    }
+    // Every other claim of the token (the claims an API server could
+    // change by decrypting and re-encrypting it): see
+    // signature-claims-binding.ts.
+    assertSignatureBindsTokenClaims(verify_result.payload, {
+      claims_sha256: opts.claims_sha256,
+      iat: opts.iat,
+      jti: opts.jti,
+    });
   } catch (e: unknown) {
     console.error("Failed to verify jwt signature: ", e);
     return false;

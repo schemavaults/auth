@@ -18,6 +18,7 @@ import {
 } from "@schemavaults/app-definitions";
 import { createAudienceSchema } from "@schemavaults/auth-common";
 import { verifyJWTSignature } from "./verify_signature";
+import { computeJwtClaimsDigest } from "./claims-digest";
 import { z, type ZodSafeParseResult } from "zod";
 import isValidUuid from "@/utils/isValidUuid";
 import encryptDecryptAlgorithm from "./encrypt_decrypt_alg";
@@ -304,6 +305,15 @@ export async function decodeJWT<T extends AuthTokenTypes>({
   }
 
   try {
+    // The signature must cover every claim the token was decrypted with,
+    // not only the ones it repeats: whoever holds the keyset's decryption
+    // key (the API server the token is for) can re-encrypt the token with
+    // claims of its choosing (see claims-digest.ts).
+    const claims_sha256: string = await computeJwtClaimsDigest(
+      Object.fromEntries(
+        Object.entries(decoded.payload).filter(([name]) => name !== "sig"),
+      ),
+    );
     const isValidSig: boolean = await verifyJWTSignature({
       jwt: signature,
       verification_key,
@@ -315,7 +325,8 @@ export async function decodeJWT<T extends AuthTokenTypes>({
       uid,
       env: environment,
       auth_server_url,
-      ...(payload.jti ? { jti: payload.jti } : {}),
+      jti: payload.jti,
+      claims_sha256,
     });
     if (!isValidSig) {
       throw new Error("Invalid JWT signature!");
