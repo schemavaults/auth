@@ -1,6 +1,6 @@
 import { type JWTPayload, type CryptoKey, SignJWT } from "jose";
 import JWT_Keys from "./jwt_keys";
-import { getExpiryDurationString } from "./expiry";
+import { getExpiryTime } from "./expiry";
 import type { AuthTokenTypes } from "@schemavaults/auth-common";
 import {
   getAuthServerUrl,
@@ -8,8 +8,10 @@ import {
 } from "@schemavaults/app-definitions";
 import signAndVerifyAlg from "./sign_verify_alg";
 import isValidUuid from "@/utils/isValidUuid";
+import { JWT_CLAIMS_DIGEST_CLAIM } from "./claims-digest";
 
 interface BaseSignJSONWebTokenInputOptions<TokenType extends AuthTokenTypes> {
+  /** When the token is issued, in unix MILLISECONDS (floored to seconds). */
   iat: number;
   uid: string;
   email: string;
@@ -18,6 +20,18 @@ interface BaseSignJSONWebTokenInputOptions<TokenType extends AuthTokenTypes> {
   env: SchemaVaultsAppEnvironment;
   auth_server_url?: string;
   jti?: string;
+  /**
+   * The digest of every other claim of the token the signature is for
+   * (computeJwtClaimsDigest in claims-digest.ts), signed as
+   * `claims_sha256` so that no claim can be changed under the signature.
+   */
+  claims_sha256: string;
+  /**
+   * When the token expires, in unix SECONDS: the token's own `exp`, so the
+   * signature expires with a token that expires early. Defaults to `iat`
+   * plus the type's lifetime.
+   */
+  exp?: number;
 }
 
 interface SignJSONWebTokenInputWithAllKeysOptions<
@@ -94,12 +108,33 @@ export async function signJWT<TokenType extends AuthTokenTypes>({
     );
   }
 
+  if (
+    typeof opts.claims_sha256 !== "string" ||
+    opts.claims_sha256.length === 0
+  ) {
+    throw new TypeError("Missing the token's claims digest ('claims_sha256') to sign!");
+  }
+
+  if (typeof opts.iat !== "number" || !Number.isFinite(opts.iat)) {
+    throw new TypeError("Invalid 'iat': expected unix milliseconds");
+  }
+  const iat_seconds: number = Math.floor(opts.iat / 1000);
+  const exp_seconds: number =
+    opts.exp ?? Math.floor(getExpiryTime(type, opts.iat) / 1000);
+  if (!Number.isInteger(exp_seconds) || exp_seconds <= iat_seconds) {
+    throw new TypeError("Invalid 'exp': expected unix seconds after 'iat'");
+  }
+
   const signaturePayload: JWTPayload = {
     sub,
     uid,
     type,
     env,
     ...(opts.jti ? { jti: opts.jti } : {}),
+    // Binds every claim of the token, the ones above included (see
+    // claims-digest.ts). Decoders before it ignore it: jose verifies the
+    // claims they ask about and lets the others through.
+    [JWT_CLAIMS_DIGEST_CLAIM]: opts.claims_sha256,
   };
 
   try {
@@ -110,9 +145,12 @@ export async function signJWT<TokenType extends AuthTokenTypes>({
         kid: `${keyset_id}-verification`, // the key needed for verification
       })
       .setAudience(opts.audience)
-      .setIssuedAt(opts.iat)
+      // Unix seconds, like the token's own `iat` and `exp`. Signatures
+      // without a claims digest carried `iat` in milliseconds (see
+      // signature-claims-binding.ts).
+      .setIssuedAt(iat_seconds)
       .setIssuer(auth_server_url)
-      .setExpirationTime(getExpiryDurationString(type))
+      .setExpirationTime(exp_seconds)
       .sign(private_signing_key);
   } catch (e: unknown) {
     console.error("Failed to sign JWT: ", e);

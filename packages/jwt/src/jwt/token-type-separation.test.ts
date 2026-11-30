@@ -14,6 +14,7 @@ import { generateJWT } from "./generate";
 import { decodeJWT } from "./decode";
 import { signJWT } from "./sign";
 import { verifyJWTSignature } from "./verify_signature";
+import { computeJwtClaimsDigest } from "./claims-digest";
 import signVerifyAlg from "./sign_verify_alg";
 import { generateNewJwtKeySet, type JWT_Keys } from "./jwt_keys";
 import MockUser from "@/tests/MockUser";
@@ -146,11 +147,12 @@ describe("signature 'type' claim enforcement", () => {
     const jwt_keys = await authServerKeyset();
     const user: UserData = new MockUser();
     const iat = Date.now();
-    return { jwt_keys, user, iat };
+    const claims_sha256 = await computeJwtClaimsDigest({ uid: user.uid });
+    return { jwt_keys, user, iat, claims_sha256 };
   };
 
   it("accepts a signature for the matching type and rejects it for the other type", async () => {
-    const { jwt_keys, user, iat } = await base();
+    const { jwt_keys, user, iat, claims_sha256 } = await base();
     const sig = await signJWT({
       jwt_keys,
       audience: auth_server_url,
@@ -159,6 +161,7 @@ describe("signature 'type' claim enforcement", () => {
       email: user.email,
       type: "refresh",
       env,
+      claims_sha256,
     });
 
     expect(
@@ -166,11 +169,12 @@ describe("signature 'type' claim enforcement", () => {
         jwt_keys,
         jwt: sig,
         aud: auth_server_url,
-        iat,
+        iat: Math.floor(iat / 1000),
         type: "refresh",
         sub: user.uid,
         uid: user.uid,
         env,
+        claims_sha256,
       }),
     ).toBeTrue();
 
@@ -179,22 +183,23 @@ describe("signature 'type' claim enforcement", () => {
         jwt_keys,
         jwt: sig,
         aud: auth_server_url,
-        iat,
+        iat: Math.floor(iat / 1000),
         type: "access",
         sub: user.uid,
         uid: user.uid,
         env,
+        claims_sha256,
       }),
     ).toBeFalse();
   });
 
   it("rejects a signature with no type claim at all", async () => {
-    const { jwt_keys, user, iat } = await base();
+    const { jwt_keys, user, iat, claims_sha256 } = await base();
     const signing_key: CryptoKey | null = await jwt_keys.signing_key;
     if (!signing_key) throw new Error("Keyset has no signing key!");
     const keyset_id = jwt_keys.keyset_id;
     // Same shape as signJWT's payload, minus `type`.
-    const sig = await new SignJWT({ sub: user.uid, uid: user.uid, env })
+    const sig = await new SignJWT({ sub: user.uid, uid: user.uid, env, claims_sha256 })
       .setProtectedHeader({
         alg: signVerifyAlg,
         keyset_id,
@@ -212,11 +217,12 @@ describe("signature 'type' claim enforcement", () => {
           jwt_keys,
           jwt: sig,
           aud: auth_server_url,
-          iat,
+          iat: Math.floor(iat / 1000),
           type,
           sub: user.uid,
           uid: user.uid,
           env,
+          claims_sha256,
         }),
       ).toBeFalse();
     }

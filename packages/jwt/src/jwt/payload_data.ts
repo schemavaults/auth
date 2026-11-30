@@ -31,6 +31,13 @@ export function createJwtPayloadSchema(
         },
         "Creation time must not be in the future",
       ),
+      // The auth server's signature (a JWS) over the token's identity
+      // (`sub`, `aud`, `iss`, `env`, its type, `jti`) and, since 0.17.9,
+      // over every other claim of the token through their digest
+      // (`claims_sha256`, see claims-digest.ts): the API server a token is
+      // for can decrypt and re-encrypt it, so the JWE alone does not keep
+      // it from changing them. decodeJWT refuses a token whose claims are
+      // not the ones its signature covers.
       sig: z.string().min(32).max(4096),
       iss: z.url(),
       env: schemaVaultsAppEnvironmentSchema,
@@ -66,12 +73,10 @@ export function createJwtPayloadSchema(
       // `sub` (e.g. an agent acting for the user); see actor-claim.ts.
       // The outermost `act` is the current actor; nested ones are prior
       // actors and informational only: access-control decisions MUST use
-      // only the top-level claims and the current actor. Protected by the
-      // JWE like `scope`; the inner `sig` does not cover it. Decoders
-      // before this claim reject it (this schema is strict), so the auth
-      // server may only send it to resource servers running a version that
-      // accepts it: the change that starts emitting it must gate emission
-      // per API server. Nothing emits it yet.
+      // only the top-level claims and the current actor. Covered by `sig`
+      // like every other claim (see below). Decoders before this claim
+      // reject it (this schema is strict), so the auth server only sends
+      // it to API servers that opted in to delegated tokens.
       act: createJwtActorClaimSchema(z).optional(),
     })
     .required({
