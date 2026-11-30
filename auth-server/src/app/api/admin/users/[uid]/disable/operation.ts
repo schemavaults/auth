@@ -100,7 +100,7 @@ export const disableUser = defineOperation({
   path: ROUTE,
   summary: "Disable a user",
   description:
-    "Marks the account disabled and revokes every session and token it holds (the user's `tokens_valid_after` watermark is pinned while the account stays disabled), so it can no longer log in or use an existing session. Administrators cannot disable themselves.",
+    "Marks the account disabled and revokes every session and token it holds (the user's `tokens_valid_after` watermark is pinned while the account stays disabled), so it can no longer log in or use an existing session. Disabling a client app's service account also revokes the delegated (RFC 8693) tokens its agents hold for the app's users, and introspection reports any it acted in inactive. Administrators cannot disable themselves.",
   tags: [API_TAGS.admin],
   auth: requireAuth({ schemes: sessionSchemes, routeGuard: "admin" }),
   request,

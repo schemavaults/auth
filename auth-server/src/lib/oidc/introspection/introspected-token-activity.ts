@@ -1,7 +1,8 @@
 import "server-only";
 import type { ApiServerId, AppId } from "@schemavaults/app-definitions";
 import { getAuthServerAppId } from "@schemavaults/app-definitions";
-import type { CustomJWTPayload } from "@schemavaults/jwt";
+import type { CustomJWTPayload, JwtActorClaim } from "@schemavaults/jwt";
+import type { UserAccountStatus } from "@/lib/auth-db/users/get-user-account-status";
 import { isTokenIatRevoked } from "@/lib/auth-db/users/is-token-iat-revoked";
 import type { OidcIntrospectionCaller } from "./types";
 
@@ -15,6 +16,11 @@ export interface IntrospectedTokenActivitySignals {
   isJtiRevoked: (jti: string) => Promise<boolean>;
   /** Per-user `tokens_valid_after` watermark in unix seconds (`0` = unset). */
   getTokensValidAfter: (uid: string) => Promise<number>;
+  /**
+   * The live state of the account a delegated token's current actor
+   * (`act.sub`) names; null when no account has that uid (deleted).
+   */
+  getActorAccountStatus: (uid: string) => Promise<UserAccountStatus | null>;
   /** Whether the user still authorizes the client app the token was issued to. */
   isAppAuthorizedForUser: (uid: string, app_id: AppId) => Promise<boolean>;
   /**
@@ -44,6 +50,14 @@ export interface EvaluateIntrospectedTokenActivityOptions {
  *  - its jti has not been revoked (logout / rotation) and it predates no
  *    per-user tokens_valid_after watermark (password reset, disabled
  *    account)
+ *  - for a delegated token (RFC 8693 `act`), its current actor's account
+ *    still exists, is not disabled and revoked no tokens after this one was
+ *    issued (its own watermark): a delegated token carries the authority of
+ *    the account acting in it (the client's service account, for the token
+ *    exchange grant) as well as the user's, so disabling or deleting that
+ *    account cuts its agents off. The token's `sub` is the user, so the
+ *    checks above never look at the actor. Only the current actor counts:
+ *    prior actors are informational (RFC 8693 §4.1)
  *  - the user still authorizes the client app the token was issued to:
  *    §2.2 defines `active` as "has not been revoked by the resource owner",
  *    and the refresh grant refuses a de-authorized app's tokens too
@@ -86,6 +100,10 @@ export async function evaluateIntrospectedTokenActivity({
     return false;
   }
 
+  if (payload.act && !(await isActorAccountActive(payload.act, payload.iat, signals))) {
+    return false;
+  }
+
   // Revoking the app's authorization (DELETE /api/apps/{app_id}/authorize)
   // also revokes its tracked tokens by jti, but issued-token tracking is
   // best-effort, so the consent itself is checked here as well. A service
@@ -107,6 +125,28 @@ export async function evaluateIntrospectedTokenActivity({
   }
 
   return true;
+}
+
+/**
+ * Whether the account a delegated token's current actor names may still act:
+ * it exists (uids are never reassigned, so a deleted service account's
+ * successor does not inherit its tokens), it is not disabled, and the token
+ * predates none of its revocations (a disable pins its watermark; a
+ * re-enable leaves it at the re-enable second, so the tokens it acted in
+ * before stay dead).
+ */
+async function isActorAccountActive(
+  actor: JwtActorClaim,
+  iat: CustomJWTPayload["iat"],
+  signals: IntrospectedTokenActivitySignals,
+): Promise<boolean> {
+  const account: UserAccountStatus | null = await signals.getActorAccountStatus(
+    actor.sub,
+  );
+  if (account === null || account.disabled) {
+    return false;
+  }
+  return !isTokenIatRevoked(iat, account.tokens_valid_after);
 }
 
 export default evaluateIntrospectedTokenActivity;

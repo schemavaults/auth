@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ApiServerId, AppId } from "@schemavaults/app-definitions";
 import type { CustomJWTPayload } from "@schemavaults/jwt";
+import type { UserAccountStatus } from "@/lib/auth-db/users/get-user-account-status";
 import {
   evaluateIntrospectedTokenActivity,
   type IntrospectedTokenActivitySignals,
@@ -16,6 +17,9 @@ const UID = "44444444-4444-4444-8444-444444444444" as const;
 const INTERNAL_SUPERUSER_UID = "00000000-0000-0000-0000-000000000000" as const;
 const JTI = "55555555-5555-4555-8555-555555555555" as const;
 const IAT = 1_700_000_000;
+/** The client app's service account: the actor of its delegated tokens. */
+const SERVICE_ACCOUNT_UID = "66666666-6666-4666-8666-666666666666" as const;
+const PRIOR_ACTOR_UID = "77777777-7777-4777-8777-777777777777" as const;
 
 const apiServer: OidcIntrospectionCaller = {
   kind: "api_server",
@@ -48,6 +52,16 @@ function accessToken(
   };
 }
 
+/** A token the token exchange grant mints for the client's agents. */
+function delegatedToken(
+  overrides: Partial<CustomJWTPayload> = {},
+): CustomJWTPayload {
+  return accessToken({
+    act: { sub: SERVICE_ACCOUNT_UID, client_id: CLIENT_APP_ID },
+    ...overrides,
+  });
+}
+
 /** The token `spoofSuperuserAccessToken` mints for the mail server. */
 function internalSuperuserToken(
   overrides: Partial<CustomJWTPayload> = {},
@@ -68,7 +82,17 @@ interface SignalState {
   authorizedApps?: readonly AppId[];
   /** `[app_id, api_server_id]` pairs with an app-to-API connection. */
   connections?: readonly (readonly [AppId, ApiServerId])[];
+  /**
+   * Accounts that exist, by uid (default: the service account, enabled,
+   * watermark unset). A uid missing here has been deleted.
+   */
+  accounts?: Readonly<Record<string, UserAccountStatus>>;
 }
+
+const ENABLED_ACCOUNT: UserAccountStatus = {
+  disabled: false,
+  tokens_valid_after: 0,
+};
 
 interface RecordedSignals extends IntrospectedTokenActivitySignals {
   calls: string[];
@@ -85,6 +109,13 @@ function signals(state: SignalState = {}): RecordedSignals {
     getTokensValidAfter: async () => {
       calls.push("getTokensValidAfter");
       return state.tokensValidAfter ?? 0;
+    },
+    getActorAccountStatus: async (uid) => {
+      calls.push("getActorAccountStatus");
+      const accounts = state.accounts ?? {
+        [SERVICE_ACCOUNT_UID]: ENABLED_ACCOUNT,
+      };
+      return accounts[uid] ?? null;
     },
     isAppAuthorizedForUser: async (_uid, app_id) => {
       calls.push("isAppAuthorizedForUser");
@@ -178,6 +209,135 @@ describe("evaluateIntrospectedTokenActivity", () => {
         }),
       ).toBe(true);
       expect(recorded.calls).not.toContain("isJtiRevoked");
+    });
+  });
+
+  describe("a delegated token (RFC 8693) introspected by an API server", () => {
+    const connected: SignalState = {
+      connections: [[CLIENT_APP_ID, API_SERVER_ID]],
+    };
+
+    test("is active while its actor's account is", async () => {
+      expect(await evaluate(delegatedToken(), apiServer, connected)).toBe(true);
+    });
+
+    test("looks the current actor up by its uid", async () => {
+      const looked_up: string[] = [];
+      const recorded = signals(connected);
+      expect(
+        await evaluateIntrospectedTokenActivity({
+          payload: delegatedToken(),
+          caller: apiServer,
+          signals: {
+            ...recorded,
+            getActorAccountStatus: async (uid) => {
+              looked_up.push(uid);
+              return ENABLED_ACCOUNT;
+            },
+          },
+          auth_server_app_id: AUTH_SERVER_APP_ID,
+        }),
+      ).toBe(true);
+      expect(looked_up).toEqual([SERVICE_ACCOUNT_UID]);
+    });
+
+    test("is inactive once its actor's account is disabled", async () => {
+      expect(
+        await evaluate(delegatedToken(), apiServer, {
+          ...connected,
+          accounts: {
+            // A disable pins the watermark, but the flag alone suffices.
+            [SERVICE_ACCOUNT_UID]: { disabled: true, tokens_valid_after: 0 },
+          },
+        }),
+      ).toBe(false);
+    });
+
+    test("is inactive once its actor's account is deleted", async () => {
+      expect(
+        await evaluate(delegatedToken(), apiServer, {
+          ...connected,
+          accounts: {},
+        }),
+      ).toBe(false);
+    });
+
+    test("stays inactive after its actor's account is re-enabled", async () => {
+      // Re-enabling leaves the watermark at the re-enable second, past the
+      // iat of every token minted before it.
+      expect(
+        await evaluate(delegatedToken(), apiServer, {
+          ...connected,
+          accounts: {
+            [SERVICE_ACCOUNT_UID]: { disabled: false, tokens_valid_after: IAT + 60 },
+          },
+        }),
+      ).toBe(false);
+    });
+
+    test("is active when minted in the re-enable second or later", async () => {
+      expect(
+        await evaluate(delegatedToken(), apiServer, {
+          ...connected,
+          accounts: {
+            [SERVICE_ACCOUNT_UID]: { disabled: false, tokens_valid_after: IAT },
+          },
+        }),
+      ).toBe(true);
+    });
+
+    test("is still inactive once its user's account is disabled, whatever the actor's state", async () => {
+      expect(
+        await evaluate(delegatedToken({ disabled: true }), apiServer, connected),
+      ).toBe(false);
+      expect(
+        await evaluate(delegatedToken(), apiServer, {
+          ...connected,
+          tokensValidAfter: IAT + 1,
+        }),
+      ).toBe(false);
+    });
+
+    test("decides on the current actor only, not on prior actors", async () => {
+      const chain = delegatedToken({
+        act: {
+          sub: SERVICE_ACCOUNT_UID,
+          client_id: CLIENT_APP_ID,
+          act: { sub: PRIOR_ACTOR_UID },
+        },
+      });
+      // The prior actor has no account: informational only (RFC 8693 §4.1).
+      expect(await evaluate(chain, apiServer, connected)).toBe(true);
+    });
+
+    test("does not look an actor up for a token without one", async () => {
+      const recorded = signals({ ...connected, accounts: {} });
+      expect(
+        await evaluateIntrospectedTokenActivity({
+          payload: accessToken(),
+          caller: apiServer,
+          signals: recorded,
+          auth_server_app_id: AUTH_SERVER_APP_ID,
+        }),
+      ).toBe(true);
+      expect(recorded.calls).not.toContain("getActorAccountStatus");
+    });
+
+    test("propagates a failed actor lookup instead of reporting the token inactive", async () => {
+      const failure = new Error("database unavailable");
+      await expect(
+        evaluateIntrospectedTokenActivity({
+          payload: delegatedToken(),
+          caller: apiServer,
+          signals: {
+            ...signals(connected),
+            getActorAccountStatus: async () => {
+              throw failure;
+            },
+          },
+          auth_server_app_id: AUTH_SERVER_APP_ID,
+        }),
+      ).rejects.toBe(failure);
     });
   });
 
