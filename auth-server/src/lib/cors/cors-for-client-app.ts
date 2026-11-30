@@ -108,8 +108,8 @@ export function isOriginAllowedForClientApp(
  * "is this redirect_uri safe to issue an authorization code for?" must
  * call `isRedirectUriRegisteredForClientApp`
  * (`@/lib/oauth2/validate-redirect-uri`), which consults explicit
- * callback URLs first and only falls back here for hardcoded apps and
- * confidential clients.
+ * callback URLs first and only falls back here for confidential
+ * clients (never for the hardcoded auth server app).
  */
 export function isRedirectUriAllowedForClientApp(
   redirect_uri: string,

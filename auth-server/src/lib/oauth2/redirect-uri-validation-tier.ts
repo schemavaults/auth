@@ -10,11 +10,10 @@
  *   (APP_CALLBACK_URLS) in the environment; `redirect_uri` must match
  *   one of them exactly (http loopback URLs on any port, RFC 8252 §7.3).
  * - `registered_origins`: any path on a registered app domain is
- *   accepted. Only for hardcoded apps (the auth server's own app, whose
- *   domains come from the server's environment) and confidential
- *   clients.
+ *   accepted. Only for confidential clients without callback URLs.
  * - `refuse`: every `redirect_uri` is refused: a public client without
- *   an explicit callback URL in the environment.
+ *   an explicit callback URL in the environment, and the hardcoded apps
+ *   (the auth server's own app), whose sign-in never redirects a code.
  */
 export type RedirectUriValidationTier =
   | "exact_callback_urls"
@@ -41,16 +40,25 @@ export interface RedirectUriValidationTierInputs {
  * A confidential client's code is useless without its client secret, and
  * the token endpoint binds the `redirect_uri`, so confidential clients
  * keep the origin fallback until they register callback URLs.
+ *
+ * The hardcoded auth server app is a public client too, and its own
+ * sign-in redeems the code in the page that asked for it (no
+ * `redirect_uri` is bound), so it has no redirect target to allow: any
+ * `redirect_uri` naming it would only ever deliver its code to a page of
+ * the auth server's origin that was never meant to receive one.
  */
 export function resolveRedirectUriValidationTier({
   has_callback_urls,
   hardcoded,
   confidential,
 }: RedirectUriValidationTierInputs): RedirectUriValidationTier {
+  if (hardcoded) {
+    return "refuse";
+  }
   if (has_callback_urls) {
     return "exact_callback_urls";
   }
-  if (hardcoded || confidential) {
+  if (confidential) {
     return "registered_origins";
   }
   return "refuse";
