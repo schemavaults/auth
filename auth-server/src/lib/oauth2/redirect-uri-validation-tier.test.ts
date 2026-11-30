@@ -2,17 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { resolveRedirectUriValidationTier } from "./redirect-uri-validation-tier";
 
 describe("resolveRedirectUriValidationTier", () => {
-  test("registered callback URLs always mean an exact match", () => {
-    for (const hardcoded of [false, true]) {
-      for (const confidential of [false, true]) {
-        expect(
-          resolveRedirectUriValidationTier({
-            has_callback_urls: true,
-            hardcoded,
-            confidential,
-          }),
-        ).toBe("exact_callback_urls");
-      }
+  test("registered callback URLs mean an exact match for registered apps", () => {
+    for (const confidential of [false, true]) {
+      expect(
+        resolveRedirectUriValidationTier({
+          has_callback_urls: true,
+          hardcoded: false,
+          confidential,
+        }),
+      ).toBe("exact_callback_urls");
     }
   });
 
@@ -36,13 +34,17 @@ describe("resolveRedirectUriValidationTier", () => {
     ).toBe("registered_origins");
   });
 
-  test("hardcoded apps validate against their environment-derived origins", () => {
-    expect(
-      resolveRedirectUriValidationTier({
-        has_callback_urls: false,
-        hardcoded: true,
-        confidential: false,
-      }),
-    ).toBe("registered_origins");
+  test("hardcoded apps (the auth server's own app) accept no redirect_uri at all", () => {
+    for (const has_callback_urls of [false, true]) {
+      for (const confidential of [false, true]) {
+        expect(
+          resolveRedirectUriValidationTier({
+            has_callback_urls,
+            hardcoded: true,
+            confidential,
+          }),
+        ).toBe("refuse");
+      }
+    }
   });
 });

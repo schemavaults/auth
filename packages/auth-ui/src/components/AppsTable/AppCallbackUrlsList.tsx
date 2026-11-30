@@ -10,7 +10,10 @@ import { useAppCallbackUrls } from "./useAppCallbackUrls";
 
 export interface AppCallbackUrlsListProps {
   app_id: string;
-  /** Hardcoded apps have no callback URLs: they are validated by domain. */
+  /**
+   * Hardcoded apps (the auth server's own app) have no callback URLs:
+   * their sign-in never redirects a code, so they accept no redirect_uri.
+   */
   hardcoded: boolean;
 }
 
@@ -30,9 +33,9 @@ export function AppCallbackUrlsList({
     return (
       <span
         className="text-muted-foreground font-light"
-        title="Built-in apps are validated against their domains"
+        title="The auth server's own sign-in never redirects an authorization code, so it accepts no redirect_uri"
       >
-        Built-in (by domain)
+        Built-in (no redirects)
       </span>
     );
   }

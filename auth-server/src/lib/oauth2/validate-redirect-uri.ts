@@ -17,14 +17,16 @@
 //     (CLI, desktop, MCP clients) only learn their port at runtime.
 //  2. Origin fallback (APP_DOMAINS): when no explicit callback URLs are
 //     registered, any path on a registered origin is accepted — but only
-//     for hardcoded apps and confidential clients (a client secret is
-//     needed to redeem the code, and the token endpoint binds the
-//     redirect_uri).
+//     for confidential clients (a client secret is needed to redeem the
+//     code, and the token endpoint binds the redirect_uri).
 //  3. Refusal: a public (PKCE-only) client without explicit callback
 //     URLs gets no code at all. Origin matching would let an attacker
 //     who starts the flow with their own code verifier receive a
 //     consented user's code on any leaky path of the app's origin and
-//     redeem it.
+//     redeem it. The hardcoded auth server app is always refused: its
+//     own sign-in binds no redirect_uri (the code is redeemed in the
+//     page that asked for it), so a redirect_uri naming it can only be
+//     an attempt to deliver its code to some other page of its origin.
 
 import "server-only";
 import {
@@ -52,9 +54,10 @@ export interface ValidateRedirectUriOptions {
  * Return whether `redirect_uri` is registered for the given app +
  * environment: an exact match of an explicit callback URL when any are
  * registered (port-agnostic for registered http loopback URLs, RFC 8252
- * §7.3); otherwise, for hardcoded apps and confidential clients only, an
- * origin match against the registered domains. A public client without
- * explicit callback URLs, and a malformed URI, return false.
+ * §7.3); otherwise, for confidential clients only, an origin match
+ * against the registered domains. A public client without explicit
+ * callback URLs, the hardcoded auth server app (whose codes are bound to
+ * no redirect_uri), and a malformed URI return false.
  */
 export async function isRedirectUriRegisteredForClientApp({
   redirect_uri,
@@ -67,19 +70,22 @@ export async function isRedirectUriRegisteredForClientApp({
   }
 
   const appRegistry = new SchemaVaultsAppRegistry(dbh.db);
-  const explicitCallbackUrls =
-    await appRegistry.getAppCallbackUrlsForEnvironment(
-      client_app_id,
-      environment,
-    );
   const hardcoded: boolean = isHardcodedAppId(client_app_id);
+  // Hardcoded apps have no rows to look up (no callback URLs, no
+  // secret); their tier is `refuse` whatever the other inputs say.
+  const explicitCallbackUrls = hardcoded
+    ? []
+    : await appRegistry.getAppCallbackUrlsForEnvironment(
+        client_app_id,
+        environment,
+      );
   const tier = resolveRedirectUriValidationTier({
     has_callback_urls: explicitCallbackUrls.length > 0,
     hardcoded,
     // Only looked up when it matters: without callback URLs.
     confidential:
-      explicitCallbackUrls.length === 0 &&
       !hardcoded &&
+      explicitCallbackUrls.length === 0 &&
       (await appRegistry.getClientSecretRecord(client_app_id)) !== null,
   });
 
