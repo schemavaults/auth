@@ -66,6 +66,25 @@ describe("describeAuditEvent", () => {
     );
   });
 
+  test("names the app whose service account joined or left the organization", () => {
+    const added = entry({
+      event_type: "organization.service_account_added",
+      subject: { uid: OTHER, email: "notes-app@service-accounts.invalid" },
+      organization_id: "acme",
+      client_app_id: "notes-app",
+      details: { app_id: "notes-app", role: "member" },
+    });
+    expect(describeAuditEvent(added, ME)).toBe(
+      "You made the service account of notes-app a member of the organization.",
+    );
+    const removed = { ...added, event_type: "organization.service_account_removed" as const };
+    expect(describeAuditEvent(removed)).toBe(
+      "me@example.com removed the service account of notes-app from the organization.",
+    );
+    expect(isWarningAuditEvent("organization.service_account_removed")).toBe(true);
+    expect(isWarningAuditEvent("organization.service_account_added")).toBe(false);
+  });
+
   test("a deleted account is named by its last address, or not at all", () => {
     const disabled = entry({ event_type: "user.disabled", actor: { uid: null, email: "gone@example.com" } });
     expect(describeAuditEvent(disabled, ME)).toBe("gone@example.com disabled your account and signed out its sessions.");

@@ -38,6 +38,8 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   "organization.member_added": "Member added",
   "organization.member_role_changed": "Member role changed",
   "organization.member_removed": "Member removed",
+  "organization.service_account_added": "Service account added",
+  "organization.service_account_removed": "Service account removed",
   "organization.mfa_requirement_enabled": "MFA requirement enabled",
   "organization.mfa_requirement_updated": "MFA requirement updated",
   "organization.mfa_requirement_disabled": "MFA requirement disabled",
@@ -54,6 +56,7 @@ const WARNING_EVENT_TYPES: ReadonlySet<AuditEventType> = new Set<AuditEventType>
   "user.disabled",
   "organization.deleted",
   "organization.member_removed",
+  "organization.service_account_removed",
   "organization.mfa_requirement_disabled",
 ]);
 
@@ -182,6 +185,10 @@ export function describeAuditEvent(entry: AuditLogEntry, viewer_uid?: string): s
         ? `${capitalize(subject)} ${subjectIsViewer ? "were" : "was"} removed from the organization${because}.`
         : `${actor} removed ${subject} from the organization${because}.`;
     }
+    case "organization.service_account_added":
+      return `${actor} made the service account of ${app ?? "an application"} a member of the organization.`;
+    case "organization.service_account_removed":
+      return `${actor} removed the service account of ${app ?? "an application"} from the organization.`;
     case "organization.mfa_requirement_enabled": {
       const days = detail(entry, "grace_period_days");
       return `${actor} required multi-factor authentication of the organization's members${days ? ` (grace period: ${days} days)` : ""}.`;

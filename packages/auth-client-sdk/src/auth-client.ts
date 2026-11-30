@@ -71,7 +71,7 @@ import type {
   ConnectedApp,
   ApiServerScope,
   AppApiScopePolicy,
-  AssignableOrganizationMembershipRole,
+  ServiceAccountOrganizationMembershipRole,
   CreateApiServerScopeRequest,
   UpdateApiServerScopeRequest,
   UpdateAppApiScopePolicyRequest,
@@ -2185,7 +2185,7 @@ export class SchemaVaultsAuthClient
 
   public async setClientApplicationServiceAccountOrganizationMembership(
     app_id: AppId,
-    role: AssignableOrganizationMembershipRole = "member",
+    role: ServiceAccountOrganizationMembershipRole = "member",
   ): Promise<UpdatedClientApplicationServiceAccountOrganizationMembership> {
     this.assertAppAndApiManagementWriteAccess(
       "setClientApplicationServiceAccountOrganizationMembership",

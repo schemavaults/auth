@@ -51,6 +51,13 @@ export type {
 } from "./assign_member_form";
 
 export {
+  serviceAccountOrganizationMembershipRoles,
+  serviceAccountOrganizationMembershipRoleSchema,
+  isServiceAccountOrganizationMembershipRole,
+} from "./service_account_membership_role";
+export type { ServiceAccountOrganizationMembershipRole } from "./service_account_membership_role";
+
+export {
   organizationInvitationStatusTypes,
   organizationInvitationStatusSchema,
   organizationInvitationSchema,

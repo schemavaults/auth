@@ -1,5 +1,5 @@
 import { resolveResourceOwnership, type ResourceOwnershipFields } from "@schemavaults/app-definitions";
-import type { AssignableOrganizationMembershipRole } from "@schemavaults/auth-common";
+import type { ServiceAccountOrganizationMembershipRole } from "@schemavaults/auth-common";
 
 /**
  * Whether (and how) an app's service account is a member of the
@@ -11,8 +11,8 @@ export interface ServiceAccountOrganizationMembershipSummary {
   available: boolean;
   /** The organization that owns the app, or null. */
   organization_id: string | null;
-  /** The service account's role there, or null when it is not a member. */
-  role: AssignableOrganizationMembershipRole | null;
+  /** The service account's role there (always `member`), or null when it is not a member. */
+  role: ServiceAccountOrganizationMembershipRole | null;
 }
 
 /** The organization that owns the app, or null when it is not organization-owned. */
@@ -29,7 +29,7 @@ export function owningOrganizationIdOfApp(app: ResourceOwnershipFields): string 
  */
 export function summarizeServiceAccountOrganizationMembership(
   app: ResourceOwnershipFields,
-  stored: { role: AssignableOrganizationMembershipRole } | null,
+  stored: { role: ServiceAccountOrganizationMembershipRole } | null,
 ): ServiceAccountOrganizationMembershipSummary {
   const organization_id: string | null = owningOrganizationIdOfApp(app);
   return {

@@ -15,6 +15,8 @@ import {
 } from "@schemavaults/ui";
 import {
   Ban,
+  Bot,
+  BotOff,
   Building2,
   KeyRound,
   LogIn,
@@ -77,6 +79,8 @@ const AUDIT_EVENT_ICONS: Record<AuditEventType, LucideIcon> = {
   "organization.member_added": UserPlus,
   "organization.member_role_changed": UserCog,
   "organization.member_removed": UserMinus,
+  "organization.service_account_added": Bot,
+  "organization.service_account_removed": BotOff,
   "organization.mfa_requirement_enabled": ShieldCheck,
   "organization.mfa_requirement_updated": ShieldCheck,
   "organization.mfa_requirement_disabled": ShieldOff,

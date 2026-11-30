@@ -11,7 +11,10 @@
 // by an organization and always names that organization. A row only
 // exists alongside the service account: the membership endpoint refuses
 // apps without one, removing it clears the row (deleteUser) and creating
-// one starts without a role (getOrCreateAppServiceAccount).
+// one starts without a role (getOrCreateAppServiceAccount). The role is
+// always `member` (migration 00059): organization roles such as `owner`
+// are for people, not for a credential anyone holding the app's client
+// secret can use.
 
 import "server-only";
 import {
@@ -20,10 +23,10 @@ import {
   type AppId,
 } from "@schemavaults/app-definitions";
 import {
-  assignableOrganizationMembershipRoles,
+  isServiceAccountOrganizationMembershipRole,
   organizationIdSchema,
-  type AssignableOrganizationMembershipRole,
   type OrganizationID,
+  type ServiceAccountOrganizationMembershipRole,
 } from "@schemavaults/auth-common";
 import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
@@ -38,15 +41,6 @@ function parseTimestampColumn(value: unknown, column: string): number {
     );
   }
   return parsed;
-}
-
-function isAssignableRole(
-  role: unknown,
-): role is AssignableOrganizationMembershipRole {
-  return (
-    typeof role === "string" &&
-    (assignableOrganizationMembershipRoles as readonly string[]).includes(role)
-  );
 }
 
 async function assertConfigurableAppId(app_id: AppId): Promise<void> {
@@ -77,7 +71,7 @@ export async function getAppServiceAccountOrganizationRole(
   if (!row) {
     return null;
   }
-  if (!isAssignableRole(row.role)) {
+  if (!isServiceAccountOrganizationMembershipRole(row.role)) {
     throw new TypeError(
       `Invalid service account organization role stored for app '${app_id}'`,
     );
@@ -91,18 +85,19 @@ export async function getAppServiceAccountOrganizationRole(
 
 /**
  * Make the app's service account a member of the organization that owns
- * the app, with `role` (upsert: an existing setting keeps its
- * `created_at` and records the change in `updated_at` / `updated_by`).
- * The caller checks that the app is organization-owned.
+ * the app (upsert: an existing setting keeps its `created_at` and records
+ * the change in `updated_at` / `updated_by`). `member` is the only role a
+ * service account can hold; anything else throws. The caller checks that
+ * the app is organization-owned.
  */
 export async function setAppServiceAccountOrganizationRole(
   db: Kysely<AuthDatabase> | Transaction<AuthDatabase>,
   app_id: AppId,
-  role: AssignableOrganizationMembershipRole,
+  role: ServiceAccountOrganizationMembershipRole,
   updated_by: string | null,
 ): Promise<void> {
   await assertConfigurableAppId(app_id);
-  if (!isAssignableRole(role)) {
+  if (!isServiceAccountOrganizationMembershipRole(role)) {
     throw new TypeError("Invalid organization role for a service account!");
   }
 
@@ -137,7 +132,7 @@ export interface ServiceAccountVirtualOrganizationMembership {
   app_id: AppId;
   /** The organization that currently owns the app. */
   organization_id: OrganizationID;
-  role: AssignableOrganizationMembershipRole;
+  role: ServiceAccountOrganizationMembershipRole;
   /** When the app's managers opted the service account in. */
   created_at: number;
 }
@@ -174,7 +169,7 @@ export async function getServiceAccountVirtualOrganizationMembership(
   }
 
   const organization_id = organizationIdSchema.safeParse(row.organization_id);
-  if (!organization_id.success || !isAssignableRole(row.role)) {
+  if (!organization_id.success || !isServiceAccountOrganizationMembershipRole(row.role)) {
     throw new TypeError(
       `Invalid organization membership stored for the service account of app '${row.app_id}'`,
     );

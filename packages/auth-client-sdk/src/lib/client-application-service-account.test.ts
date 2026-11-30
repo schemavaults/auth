@@ -75,7 +75,7 @@ describe("getClientApplicationServiceAccount", () => {
 });
 
 describe("setClientApplicationServiceAccountOrganizationMembership", () => {
-  test("PUTs the role (default member) and returns the updated membership", async () => {
+  test("PUTs the member role and returns the updated membership", async () => {
     const capture: Capture = {};
     const result = await setClientApplicationServiceAccountOrganizationMembership({
       adapter: adapterReturning(
@@ -100,7 +100,7 @@ describe("setClientApplicationServiceAccountOrganizationMembership", () => {
     expect(result.message).toContain("acme");
   });
 
-  test("sends an explicit owner role", async () => {
+  test("sends an explicit member role", async () => {
     const capture: Capture = {};
     await setClientApplicationServiceAccountOrganizationMembership({
       adapter: adapterReturning(
@@ -108,28 +108,30 @@ describe("setClientApplicationServiceAccountOrganizationMembership", () => {
         {
           success: true,
           message: "ok",
-          organization_membership: { available: true, organization_id: "acme", role: "owner" },
+          organization_membership: { available: true, organization_id: "acme", role: "member" },
         },
         capture,
       ),
       auth_server_uri: AUTH_SERVER,
       app_id: APP_ID,
-      role: "owner",
+      role: "member",
     });
-    expect(JSON.parse(String(capture.init?.body))).toEqual({ role: "owner" });
+    expect(JSON.parse(String(capture.init?.body))).toEqual({ role: "member" });
   });
 
-  test("refuses roles that cannot be assigned without calling the server", async () => {
-    const capture: Capture = {};
-    await expect(
-      setClientApplicationServiceAccountOrganizationMembership({
-        adapter: adapterReturning(200, {}, capture),
-        auth_server_uri: AUTH_SERVER,
-        app_id: APP_ID,
-        role: "admin" as unknown as "member",
-      }),
-    ).rejects.toThrow(TypeError);
-    expect(capture.url).toBeUndefined();
+  test("refuses every role but member, owner included, without calling the server", async () => {
+    for (const role of ["owner", "admin"]) {
+      const capture: Capture = {};
+      await expect(
+        setClientApplicationServiceAccountOrganizationMembership({
+          adapter: adapterReturning(200, {}, capture),
+          auth_server_uri: AUTH_SERVER,
+          app_id: APP_ID,
+          role: role as unknown as "member",
+        }),
+      ).rejects.toThrow(TypeError);
+      expect(capture.url).toBeUndefined();
+    }
   });
 
   test("surfaces the server's refusal message", async () => {

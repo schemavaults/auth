@@ -6,7 +6,7 @@ import {
 } from "@schemavaults/app-definitions";
 import {
   appConsentStatusSchema,
-  assignableOrganizationMembershipRoles,
+  serviceAccountOrganizationMembershipRoles,
 } from "@schemavaults/auth-common";
 import { z, withOpenApi } from "@schemavaults/openapi-operations";
 import { ErrorResponse } from "@/lib/api/schemas";
@@ -130,9 +130,9 @@ export const AppServiceAccountOrganizationMembership = z
       description: "The organization that owns the app, which the service account joins; null when the app is not organization-owned",
       example: "acme",
     }),
-    role: z.enum(assignableOrganizationMembershipRoles).nullable().openapi({
+    role: z.enum(serviceAccountOrganizationMembershipRoles).nullable().openapi({
       description:
-        "The service account's role in that organization, as reported to resource servers' organization membership checks; null when it is not a member",
+        "The service account's role in that organization, as reported to resource servers' organization membership checks: always `member` (a service account never holds a role such as `owner`); null when it is not a member",
       example: "member",
     }),
   })
@@ -153,10 +153,17 @@ export const AppServiceAccountResponse = z
 
 export const SetAppServiceAccountOrganizationMembershipRequest = z
   .object({
-    role: z.enum(assignableOrganizationMembershipRoles).default("member").openapi({
-      description: "Role of the service account in the organization that owns the app (default `member`)",
-      example: "member",
-    }),
+    role: z
+      .enum(serviceAccountOrganizationMembershipRoles, {
+        error:
+          "A service account can only be a member of its organization: organization roles such as 'owner' are for people. Grant it API scopes for more access.",
+      })
+      .default("member")
+      .openapi({
+        description:
+          "Role of the service account in the organization that owns the app. `member` is the only role a service account can hold (the default); any other value, `owner` included, is refused with 400. Grant a service account further access at a resource server with API scopes (the app's service-account scope allowance) instead.",
+        example: "member",
+      }),
   })
   .openapi("SetAppServiceAccountOrganizationMembershipRequest");
 

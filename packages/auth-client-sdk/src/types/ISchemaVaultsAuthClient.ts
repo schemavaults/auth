@@ -58,7 +58,7 @@ import type {
   ConnectedApp,
   ApiServerScope,
   AppApiScopePolicy,
-  AssignableOrganizationMembershipRole,
+  ServiceAccountOrganizationMembershipRole,
   CreateApiServerScopeRequest,
   UpdateApiServerScopeRequest,
   UpdateAppApiScopePolicyRequest,
@@ -848,18 +848,20 @@ export interface ISchemaVaultsAuthClient {
   /**
    * @name setClientApplicationServiceAccountOrganizationMembership
    * @description Make the service account of an organization-owned client
-   * application a member of the organization that owns the app (or change
-   * its role), so resource servers' organization membership checks accept
-   * its client_credentials tokens. Service accounts cannot accept
-   * invitations; this is how they join an organization. Refused for apps
-   * that are not owned by an organization.
+   * application a member of the organization that owns the app, so
+   * resource servers' organization membership checks accept its
+   * client_credentials tokens. Service accounts cannot accept invitations;
+   * this is how they join an organization. Refused for apps that are not
+   * owned by an organization.
    * @argument app_id The unique ID of the client application
-   * @argument role The service account's role in the organization (default `member`)
+   * @argument role The service account's role in the organization: `member`,
+   * the only role a service account can hold (organization roles such as
+   * `owner` are for people; grant it API scopes for more access)
    * @returns A promise resolving to the updated membership
    */
   setClientApplicationServiceAccountOrganizationMembership: (
     app_id: AppId,
-    role?: AssignableOrganizationMembershipRole,
+    role?: ServiceAccountOrganizationMembershipRole,
   ) => Promise<UpdatedClientApplicationServiceAccountOrganizationMembership>;
 
   /**
