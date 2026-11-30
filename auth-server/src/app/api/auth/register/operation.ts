@@ -5,6 +5,7 @@ import type { AuthenticateResult } from "@schemavaults/auth-common";
 import { publicAccess, z } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import captureServerException from "@/lib/captureServerException";
+import { refuseCrossSiteCredentialPost } from "@/lib/csrf";
 import {
   AuthenticateBadRequest,
   AuthenticatedOrEmailVerificationRequiredResult,
@@ -31,7 +32,7 @@ export const register = defineOperation({
   path: ROUTE,
   summary: "Register a new account",
   description:
-    "Creates an account for the e-mail address and, like login, starts a PKCE authorization-code grant for `client_app_id` (authorization code + the auth server's HTTP-only session cookie) and sends the verification e-mail. A registration started by a third-party `client_app_id` answers `email_verification_required` (session cookie set, no authorization code) while the `require_email_verification_for_third_party_apps` server setting is on, since a new account is never verified. When the `invite_code_required` server setting is on an invite code is mandatory; a supplied code is always validated and consumed. E-mail addresses on the reserved service-account domain are refused. Rate limited per IP.",
+    "Creates an account for the e-mail address and, like login, starts a PKCE authorization-code grant for `client_app_id` (authorization code + the auth server's HTTP-only session cookie) and sends the verification e-mail. A registration started by a third-party `client_app_id` answers `email_verification_required` (session cookie set, no authorization code) while the `require_email_verification_for_third_party_apps` server setting is on, since a new account is never verified. When the `invite_code_required` server setting is on an invite code is mandatory; a supplied code is always validated and consumed. E-mail addresses on the reserved service-account domain are refused. Rate limited per IP. Login CSRF protection: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` or `Sec-Fetch-Site`) are refused (403), so no other site can register and sign a browser in.",
   tags: [API_TAGS.authentication],
   auth: publicAccess("Refused while the browser already holds an auth server session."),
   request: {
@@ -53,9 +54,18 @@ export const register = defineOperation({
         "Invalid JSON, a body that fails schema validation (raw zod issues), a missing / malformed / exhausted invite code, a reserved e-mail domain, a missing or unregistered `redirect_uri`, or the client IP could not be determined",
       schema: AuthenticateBadRequest,
     },
-    403: { description: "The browser already holds an auth server session", schema: AuthenticateFailureResult },
+    403: {
+      description:
+        "The browser already holds an auth server session, or the request came from another origin (`Origin` / `Sec-Fetch-Site`)",
+      schema: AuthenticateFailureResult,
+    },
     404: { description: "The invite code does not exist", schema: ErrorResponse },
     409: { description: "An account with this e-mail address already exists", schema: AuthenticateFailureResult },
+    415: {
+      description:
+        "The body is not labelled `application/json` (refused before it is read: login CSRF protection)",
+      schema: AuthenticateFailureResult,
+    },
     ...authRateLimitedResponse,
     500: {
       description: "Failed to create the account or to issue the authorization code",
@@ -66,6 +76,11 @@ export const register = defineOperation({
     const { environment, debug } = ctx.context;
     const req: NextRequest =
       ctx.request instanceof NextRequest ? ctx.request : toNextRequest(ctx.request);
+
+    // Login CSRF: refuse form posts and other origins before anything else
+    // (they must not spend the IP's registration budget either).
+    const refused = refuseCrossSiteCredentialPost(req);
+    if (refused) return refused;
 
     const ip = extractClientIp(req);
     if (!ip) {
