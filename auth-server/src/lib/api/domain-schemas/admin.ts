@@ -1,4 +1,8 @@
-import { inviteCodeDefinitionSchema, mfaFactorTypeSchema } from "@schemavaults/auth-common";
+import {
+  inviteCodeDefinitionSchema,
+  inviteCodeRecordSchema,
+  mfaFactorTypeSchema,
+} from "@schemavaults/auth-common";
 import { z, withOpenApi } from "@schemavaults/openapi-operations";
 import { getAllBrandingAssetKeys, type BrandingAssetKey } from "@/lib/auth-db/branding";
 import { userDocumentSchema } from "@/lib/auth-db/users";
@@ -25,6 +29,12 @@ export const AdminUserRecord = withOpenApi(userDocumentSchema, "AdminUserRecord"
 
 /** `InviteCodeDefinition` from @schemavaults/auth-common, named for the document. */
 export const InviteCodeDefinition = withOpenApi(inviteCodeDefinitionSchema, "InviteCodeDefinition");
+
+/** `InviteCodeRecord` from @schemavaults/auth-common: a stored invite code with its revocation. */
+export const InviteCodeRecord = withOpenApi(inviteCodeRecordSchema, "InviteCodeRecord", {
+  description:
+    "A stored invite code. `revoked_at` / `revoked_by` appear once a platform administrator revoked it; registration refuses a revoked code.",
+});
 
 /** The branding asset slots administrators may customize (`favicon`, `icon`, ...). */
 export const brandingAssetKeySchema = z

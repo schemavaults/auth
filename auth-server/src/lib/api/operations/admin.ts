@@ -10,6 +10,7 @@ import { listUserIssuedTokens } from "@/app/api/admin/users/[uid]/tokens/operati
 import { listUserEmailLog } from "@/app/api/admin/users/[uid]/email-log/operation";
 import { promoteUserToAdmin } from "@/app/api/admin/promote/[uid]/operation";
 import { createInviteCode, listInviteCodes } from "@/app/api/admin/invite-codes/operation";
+import { revokeInviteCode } from "@/app/api/admin/invite-codes/[invite_code]/operation";
 import { countInviteCodeUsages } from "@/app/api/admin/invite-codes/[invite_code]/usages/operation";
 import { listBrandingAssets } from "@/app/api/admin/branding/operation";
 import { removeBrandingAsset, uploadBrandingAsset } from "@/app/api/admin/branding/[asset]/operation";
@@ -49,6 +50,7 @@ export const adminOperations: readonly AnyOperationDefinition[] = [
   // Invite codes
   listInviteCodes,
   createInviteCode,
+  revokeInviteCode,
   countInviteCodeUsages,
   // Settings & branding
   listServerSettings,

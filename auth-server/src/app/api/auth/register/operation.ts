@@ -32,7 +32,7 @@ export const register = defineOperation({
   path: ROUTE,
   summary: "Register a new account",
   description:
-    "Creates an account for the e-mail address and, like login, starts a PKCE authorization-code grant for `client_app_id` (authorization code + the auth server's HTTP-only session cookie) and sends the verification e-mail. A registration started by a third-party `client_app_id` answers `email_verification_required` (session cookie set, no authorization code) while the `require_email_verification_for_third_party_apps` server setting is on, since a new account is never verified. When the `invite_code_required` server setting is on an invite code is mandatory; a supplied code is always validated and consumed. E-mail addresses on the reserved service-account domain are refused. Rate limited per IP. Login CSRF protection: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` or `Sec-Fetch-Site`) are refused (403), so no other site can register and sign a browser in.",
+    "Creates an account for the e-mail address and, like login, starts a PKCE authorization-code grant for `client_app_id` (authorization code + the auth server's HTTP-only session cookie) and sends the verification e-mail. A registration started by a third-party `client_app_id` answers `email_verification_required` (session cookie set, no authorization code) while the `require_email_verification_for_third_party_apps` server setting is on, since a new account is never verified. When the `invite_code_required` server setting is on an invite code is mandatory; a supplied code is always validated and consumed, and refused once it is used up or revoked. E-mail addresses on the reserved service-account domain are refused. Rate limited per IP. Login CSRF protection: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` or `Sec-Fetch-Site`) are refused (403), so no other site can register and sign a browser in.",
   tags: [API_TAGS.authentication],
   auth: publicAccess("Refused while the browser already holds an auth server session."),
   request: {
@@ -51,7 +51,7 @@ export const register = defineOperation({
     },
     400: {
       description:
-        "Invalid JSON, a body that fails schema validation (raw zod issues), a missing / malformed / exhausted invite code, a reserved e-mail domain, a missing or unregistered `redirect_uri`, or the client IP could not be determined",
+        "Invalid JSON, a body that fails schema validation (raw zod issues), a missing / malformed / exhausted / revoked invite code, a reserved e-mail domain, a missing or unregistered `redirect_uri`, or the client IP could not be determined",
       schema: AuthenticateBadRequest,
     },
     403: {

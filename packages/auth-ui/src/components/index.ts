@@ -92,6 +92,18 @@ export type {
 } from "./InviteCodesTable";
 
 export {
+  RevokeInviteCodeDialog,
+  describeInviteCodeRevocation,
+  revokeInviteCodeEndpoint,
+  sendRevokeInviteCodeRequest,
+} from "./RevokeInviteCodeDialog";
+export type {
+  RevokeInviteCodeDialogProps,
+  InviteCodeRevocation,
+  RevokeInviteCodeFetch,
+} from "./RevokeInviteCodeDialog";
+
+export {
   UsersTable,
   useAllUsersList,
   LIST_ALL_USERS_ENDPOINT,

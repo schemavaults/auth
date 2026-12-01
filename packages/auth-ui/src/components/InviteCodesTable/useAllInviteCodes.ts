@@ -3,13 +3,13 @@
 import { useToast } from "@schemavaults/ui";
 import useSWR, { type SWRResponse, useSWRConfig } from "swr";
 import {
-  inviteCodeDefinitionSchema,
-  type InviteCodeDefinition,
+  inviteCodeRecordSchema,
+  type InviteCodeRecord,
 } from "@schemavaults/auth-common";
 
 export interface UseAllInviteCodesOptions {
   toast: ReturnType<typeof useToast>["toast"];
-  initialData?: readonly InviteCodeDefinition[] | undefined;
+  initialData?: readonly InviteCodeRecord[] | undefined;
 }
 
 const LIST_ALL_INVITE_CODES_ENDPOINT = "/api/admin/invite-codes";
@@ -18,7 +18,8 @@ export function clearUseAllInviteCodesCache(
   mutate: ReturnType<typeof useSWRConfig>["mutate"],
 ) {
   mutate(
-    (key: string) => key.startsWith(LIST_ALL_INVITE_CODES_ENDPOINT),
+    (key: unknown) =>
+      typeof key === "string" && key.startsWith(LIST_ALL_INVITE_CODES_ENDPOINT),
     undefined,
     {
       revalidate: true,
@@ -29,10 +30,10 @@ export function clearUseAllInviteCodesCache(
 export function useAllInviteCodes({
   toast,
   initialData,
-}: UseAllInviteCodesOptions): SWRResponse<readonly InviteCodeDefinition[]> {
+}: UseAllInviteCodesOptions): SWRResponse<readonly InviteCodeRecord[]> {
   return useSWR(
     LIST_ALL_INVITE_CODES_ENDPOINT,
-    async (): Promise<readonly InviteCodeDefinition[]> => {
+    async (): Promise<readonly InviteCodeRecord[]> => {
       try {
         const response = await fetch(LIST_ALL_INVITE_CODES_ENDPOINT, {
           method: "GET",
@@ -65,7 +66,7 @@ export function useAllInviteCodes({
             "Failed to extract 'invite_codes' array from response!",
           );
         }
-        const parsed_invite_codes = await inviteCodeDefinitionSchema
+        const parsed_invite_codes = await inviteCodeRecordSchema
           .array()
           .safeParseAsync(body.data.invite_codes);
 

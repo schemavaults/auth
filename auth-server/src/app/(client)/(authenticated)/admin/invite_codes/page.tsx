@@ -7,7 +7,7 @@ import {
   withAdminServerComponentRouteGuard,
 } from "@/lib/withAdminRouteGuard";
 import { UserRegistry } from "@/lib/auth-db/users/user-registry";
-import type { InviteCodeDefinition } from "@schemavaults/auth-common";
+import type { InviteCodeRecord } from "@schemavaults/auth-common";
 import type { ServerRuntime } from "next";
 import { connection } from "next/server";
 
@@ -23,7 +23,7 @@ async function PreloadedInviteCodesPage({
 
   const registry = new UserRegistry(dbh.db);
 
-  let invite_codes: readonly InviteCodeDefinition[]
+  let invite_codes: readonly InviteCodeRecord[]
   try {
     invite_codes = await registry.listAllInviteCodes();
   } catch (e: unknown) {

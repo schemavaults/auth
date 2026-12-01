@@ -1,13 +1,22 @@
 import "server-only";
-import { type InviteCode, type InviteCodeDefinition, inviteCodeDefinitionSchema, inviteCodeFormatSchema } from "@schemavaults/auth-common";
+import { type InviteCode, type InviteCodeRecord, inviteCodeFormatSchema } from "@schemavaults/auth-common";
 import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
+import {
+  type InviteCodeRecordRow,
+  parseInviteCodeRecordRow,
+  selectInviteCodeRecordRows,
+} from "./invite-code-record-rows";
 
+/**
+ * Looks an invite code up, with its revocation (`revoked_at` / `revoked_by`)
+ * when an administrator revoked it. Returns null when no such code exists.
+ */
 export async function lookupInviteCode(
   db: Kysely<AuthDatabase> | Transaction<AuthDatabase>,
   invite_code: InviteCode,
   debug: boolean = false
-): Promise<InviteCodeDefinition | null> {
+): Promise<InviteCodeRecord | null> {
   if (debug) {
     console.log(`[lookupInviteCode] lookupInviteCode("${invite_code}")`);
   }
@@ -53,21 +62,19 @@ export async function lookupInviteCode(
     "Expected invite code to have been confirmed to be in a valid format if this point was reached!",
   );
 
-  const lookupQuery = db
-    .selectFrom("invite_codes")
-    .where("invite_code", "=", INVITE_CODE)
-    .selectAll()
+  const lookupQuery = selectInviteCodeRecordRows(db)
+    .where("invite_codes.invite_code", "=", INVITE_CODE)
     .limit(1);
 
-  let inviteCodeDefinition: InviteCodeDefinition | undefined;
+  let inviteCodeRow: InviteCodeRecordRow | undefined;
   try {
-    inviteCodeDefinition = await lookupQuery.executeTakeFirst();
+    inviteCodeRow = await lookupQuery.executeTakeFirst();
   } catch (e: unknown) {
     console.error("Failed to run query for invite code on database: ", e);
     throw new Error("Failed to run query for invite code on database!");
   }
 
-  if (!inviteCodeDefinition) {
+  if (!inviteCodeRow) {
     if (debug) {
       console.log(
         `[lookupInviteCode] lookupInviteCode("${INVITE_CODE}") -> Not Found!`,
@@ -76,33 +83,13 @@ export async function lookupInviteCode(
     return null;
   }
 
-  const parsed = await inviteCodeDefinitionSchema.safeParseAsync({
-    ...inviteCodeDefinition,
-    created_at:
-      typeof inviteCodeDefinition.created_at === "number"
-        ? inviteCodeDefinition.created_at
-        : Number.parseInt(inviteCodeDefinition.created_at),
-    max_uses:
-      typeof inviteCodeDefinition.max_uses === "number"
-        ? inviteCodeDefinition.max_uses
-        : Number.parseInt(inviteCodeDefinition.max_uses),
-    created_by:
-      typeof inviteCodeDefinition.created_by === "string"
-        ? inviteCodeDefinition.created_by
-        : undefined,
-    description:
-      typeof inviteCodeDefinition.description === "string"
-        ? inviteCodeDefinition.description
-        : undefined,
-  } satisfies InviteCodeDefinition);
-  if (!parsed.success) {
-    console.error(
-      "Parsed invalid invite code definition from database: ",
-      parsed.error,
-    );
+  let INVITE_CODE_DEFINITION: InviteCodeRecord;
+  try {
+    INVITE_CODE_DEFINITION = parseInviteCodeRecordRow(inviteCodeRow);
+  } catch (e: unknown) {
+    console.error("Parsed invalid invite code definition from database: ", e);
     throw new Error("Parsed invalid invite code definition from database!");
   }
-  const INVITE_CODE_DEFINITION: InviteCodeDefinition = parsed.data;
 
   if (debug) {
     console.log(

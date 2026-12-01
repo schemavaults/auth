@@ -35,6 +35,7 @@ import type {
   EmailVerificationTokensTable,
   UsersTable,
   InviteCodesTable,
+  InviteCodeRevocationsTable,
   DeletedUserUidsTable,
 } from "./users";
 import type { JwksAccessKeysForHardcodedTable, JwksAccessKeysTable } from "./jwks-access-keys";
@@ -84,6 +85,7 @@ export type AuthDatabase = {
   device_authorizations: DeviceAuthorizationsTable;
   app_device_authorization_policies: AppDeviceAuthorizationPoliciesTable;
   invite_codes: InviteCodesTable;
+  invite_code_revocations: InviteCodeRevocationsTable;
   organizations: OrganizationsTable;
   organization_membership_roles: OrganizationMembershipRolesTable;
   organization_invitations: OrganizationInvitationsTable;

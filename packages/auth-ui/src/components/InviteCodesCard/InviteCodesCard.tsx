@@ -11,7 +11,7 @@ import {
   cn,
 } from "@schemavaults/ui";
 import InviteCodesTable from "@/components/InviteCodesTable";
-import type { InviteCodeDefinition } from "@schemavaults/auth-common";
+import type { InviteCodeRecord } from "@schemavaults/auth-common";
 import CreateInviteCodeDialog, {
   CreateInviteCodeDialogDispatchContext,
 } from "@/components/CreateInviteCodeDialog";
@@ -20,14 +20,14 @@ export interface InviteCodesCardProps {
   cardTitle?: string;
   cardDescription?: string;
   cardClassName?: string;
-  preloaded?: readonly InviteCodeDefinition[];
+  preloaded?: readonly InviteCodeRecord[];
 }
 
 export function InviteCodesCard(props: InviteCodesCardProps): ReactElement {
   const cardTitle = props.cardTitle ?? "Invite Codes";
   const cardDescription =
     props.cardDescription ??
-    "View and manage what invite codes are available for new users to register with.";
+    "View, create and revoke the invite codes new users can register with.";
   const [createInviteCodeDialogOpen, setCreateInviteCodeDialogOpen] =
     useState<boolean>(false);
   const cardClassName: string = cn("w-full", props.cardClassName);

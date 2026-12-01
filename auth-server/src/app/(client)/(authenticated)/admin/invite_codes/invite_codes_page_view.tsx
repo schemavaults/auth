@@ -3,10 +3,10 @@
 import { InviteCodesCard } from "@schemavaults/auth-ui";
 import type { ReactElement } from "react";
 import PageContainer from "@/components/PageContainer";
-import type { InviteCodeDefinition } from "@schemavaults/auth-common";
+import type { InviteCodeRecord } from "@schemavaults/auth-common";
 
 export interface InviteCodesPageViewProps {
-  preloaded: readonly InviteCodeDefinition[];
+  preloaded: readonly InviteCodeRecord[];
 }
 
 function InviteCodesPageView({

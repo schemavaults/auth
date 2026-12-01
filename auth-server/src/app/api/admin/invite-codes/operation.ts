@@ -1,8 +1,11 @@
-import type { InviteCodeDefinition as InviteCodeDefinitionType } from "@schemavaults/auth-common";
+import type {
+  InviteCodeDefinition as InviteCodeDefinitionType,
+  InviteCodeRecord as InviteCodeRecordType,
+} from "@schemavaults/auth-common";
 import { z, requireAuth } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
-import { InviteCodeDefinition } from "@/lib/api/domain-schemas/admin";
+import { InviteCodeDefinition, InviteCodeRecord } from "@/lib/api/domain-schemas/admin";
 import {
   adminErrorResponses,
   ErrorResponse,
@@ -23,7 +26,8 @@ export const listInviteCodes = defineOperation({
   method: "get",
   path: ROUTE,
   summary: "List invite codes",
-  description: "Lists every registration invite code with its usage limit and creator.",
+  description:
+    "Lists every registration invite code with its usage limit and creator. Revoked codes (`DELETE /api/admin/invite-codes/{invite_code}`) stay listed, with `revoked_at` / `revoked_by`.",
   tags: [API_TAGS.admin],
   auth: requireAuth({ schemes: sessionSchemes, routeGuard: "admin" }),
   responses: {
@@ -32,7 +36,7 @@ export const listInviteCodes = defineOperation({
       schema: z.object({
         success: z.literal(true),
         message: z.string(),
-        data: z.object({ invite_codes: z.array(InviteCodeDefinition).readonly() }),
+        data: z.object({ invite_codes: z.array(InviteCodeRecord).readonly() }),
       }),
     },
     ...adminErrorResponses,
@@ -42,7 +46,7 @@ export const listInviteCodes = defineOperation({
     const user = ctx.auth.user;
     const { db } = ctx.context;
 
-    let invite_codes: readonly InviteCodeDefinitionType[];
+    let invite_codes: readonly InviteCodeRecordType[];
     try {
       invite_codes = await new UserRegistry(db).listAllInviteCodes();
     } catch (e: unknown) {

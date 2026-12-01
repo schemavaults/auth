@@ -1,5 +1,5 @@
 import "server-only";
-import { InviteCodeExhaustedError } from "@/lib/auth-db/users";
+import { InviteCodeExhaustedError, InviteCodeRevokedError } from "@/lib/auth-db/users";
 import {
   getReservedServiceAccountEmailDomains,
   isReservedServiceAccountEmail,
@@ -516,6 +516,16 @@ export async function handleRegister({
         {
           status: 400,
         },
+      );
+    }
+    if (e instanceof InviteCodeRevokedError) {
+      return NextResponse.json(
+        {
+          kind: "failure",
+          success: false,
+          message: "This invite code has been revoked",
+        } satisfies AuthenticateResult,
+        { status: 400 },
       );
     }
     if (e instanceof ReservedEmailDomainError) {

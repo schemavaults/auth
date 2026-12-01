@@ -4,13 +4,13 @@ import { useContext, type ReactElement } from "react";
 import { Datatable, useToast } from "@schemavaults/ui";
 import { columns } from "./columns";
 import { Loader2 } from "lucide-react";
-import type { InviteCodeDefinition } from "@schemavaults/auth-common";
+import type { InviteCodeRecord } from "@schemavaults/auth-common";
 import { CreateInviteCodeDialogTrigger } from "@/components/CreateInviteCodeDialog";
 import { useAllInviteCodes } from "./useAllInviteCodes";
 import { CreateInviteCodeDialogDispatchContext } from "@/components/CreateInviteCodeDialog";
 
 export interface InviteCodesDatatableProps {
-  preloaded?: readonly InviteCodeDefinition[] | undefined;
+  preloaded?: readonly InviteCodeRecord[] | undefined;
 }
 
 function InviteCodesTableHeaderButtons(): ReactElement {
@@ -40,7 +40,7 @@ export function InviteCodesTable({
   }
 
   return (
-    <Datatable<InviteCodeDefinition>
+    <Datatable<InviteCodeRecord>
       data={data ? (data.length > 0 ? [...data] : []) : []}
       columns={columns}
       initialVisibleColumns={{
@@ -49,7 +49,9 @@ export function InviteCodesTable({
         invite_code: true,
         description: true,
         max_uses: true,
+        status: true,
         created_at: false,
+        revoked_at: false,
       }}
       HeaderButtons={InviteCodesTableHeaderButtons}
       datatypeLabel="Invite Code"
