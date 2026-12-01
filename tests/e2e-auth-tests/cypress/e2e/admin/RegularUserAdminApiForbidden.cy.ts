@@ -214,6 +214,17 @@ describe("Regular User Admin API Forbidden", () => {
     });
   });
 
+  it("DELETE /api/admin/invite-codes/:inviteCode returns 403 for authenticated non-admin", () => {
+    cy.request({
+      method: "DELETE",
+      url: `/api/admin/invite-codes/${fakeInviteCode}`,
+      failOnStatusCode: false,
+    }).then((response) => {
+      expect(response.status).to.eq(403);
+      expect(response.body).to.have.property("success", false);
+    });
+  });
+
   // GET is the scheduled job's and only takes the cron secret: no session
   // authenticates there, so the user is refused before any admin check.
   it("GET /api/admin/send-daily-report returns 401 for authenticated non-admin", () => {

@@ -1,6 +1,6 @@
 {
   "name": "@schemavaults/auth-server",
-  "version": "0.73.2",
+  "version": "0.74.0",
   "private": true,
   "repository": {
     "type": "git",

@@ -3,7 +3,8 @@ import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
 import {
   inviteCodeFormatSchema,
-  type InviteCodeDefinition,
+  type InviteCodeRecord,
+  isInviteCodeRevoked,
   normalizeEmail,
   passwordSchema,
 } from "@schemavaults/auth-common";
@@ -21,8 +22,10 @@ import {
 import type { ICreateUserOptions } from "./ICreateUserOptions";
 import { userDocumentSchema, type UserDocument } from "./parse-user-document";
 import lookupInviteCode from "./lookup-invite-code";
+import lockInviteCode from "./lock-invite-code";
 import countInviteCodeUsages from "./count-invite-code-usages";
 import doesSomeAdminUserExist from "./does-some-admin-user-exist";
+import { InviteCodeExhaustedError, InviteCodeRevokedError } from "./invite-code-errors";
 
 /**
  * @name createUser
@@ -30,25 +33,9 @@ import doesSomeAdminUserExist from "./does-some-admin-user-exist";
  * @param opts ICreateUserOptions
  * @param debug Enable debug logging
  * @returns A copy of the user document that was inserted into the database.
+ * @throws {InviteCodeRevokedError} when the invite code was revoked.
+ * @throws {InviteCodeExhaustedError} when the invite code has no use left.
  */
-/**
- * Thrown when a registration presents an invite code whose `max_uses` has
- * already been consumed. Surfaced by the register endpoint as a 400 rather
- * than a generic failure.
- */
-export class InviteCodeExhaustedError extends Error {
-  public constructor(
-    public readonly invite_code: string,
-    public readonly usages: number,
-    public readonly max_uses: number,
-  ) {
-    super(
-      `Invite code '${invite_code}' has reached its usage limit (${usages}/${max_uses})`,
-    );
-    this.name = "InviteCodeExhaustedError";
-  }
-}
-
 export async function createUser(
   db: Kysely<AuthDatabase> | Transaction<AuthDatabase>,
   { email, password, invite_code, ...opts }: ICreateUserOptions,
@@ -192,11 +179,15 @@ export async function createUser(
     await db
       .transaction()
       .execute(async function createUserTransaction(trx): Promise<void> {
-        let inviteCodeDefinition: InviteCodeDefinition | null;
+        let inviteCodeDefinition: InviteCodeRecord | null;
         if (
           parsed_user.data.invite_code &&
           typeof parsed_user.data.invite_code === "string"
         ) {
+          // Lock the code first: registrations with it and its revocation
+          // are serialized, so the revocation and usage checks below see
+          // every one of them that committed before (see lockInviteCode).
+          await lockInviteCode(trx, parsed_user.data.invite_code);
           inviteCodeDefinition = await lookupInviteCode(
             trx,
             parsed_user.data.invite_code,
@@ -215,6 +206,14 @@ export async function createUser(
               maxInviteCodeUsages = 1;
             }
           } else {
+            // A revoked code is refused whatever uses it has left
+            if (isInviteCodeRevoked(inviteCodeDefinition)) {
+              throw new InviteCodeRevokedError(
+                inviteCodeDefinition.invite_code,
+                inviteCodeDefinition.revoked_at,
+              );
+            }
+
             // An invite code definition was defined
             maxInviteCodeUsages = inviteCodeDefinition.max_uses;
 
@@ -270,7 +269,7 @@ export async function createUser(
         }
       });
   } catch (e: unknown) {
-    if (e instanceof InviteCodeExhaustedError) throw e;
+    if (e instanceof InviteCodeExhaustedError || e instanceof InviteCodeRevokedError) throw e;
     console.error("Failed to insert new user into database", e);
     throw new Error("Failed to insert user into database");
   }

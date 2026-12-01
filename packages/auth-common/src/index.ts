@@ -123,8 +123,14 @@ export type { AudienceSchemaOverrides } from "./audience-schema";
 export {
   inviteCodeFormatSchema,
   inviteCodeDefinitionSchema,
+  inviteCodeRecordSchema,
+  isInviteCodeRevoked,
 } from "./invite-code";
-export type { InviteCode, InviteCodeDefinition } from "./invite-code";
+export type {
+  InviteCode,
+  InviteCodeDefinition,
+  InviteCodeRecord,
+} from "./invite-code";
 
 export {
   organizationIdSchema,

@@ -1,6 +1,10 @@
 import "server-only";
 
-import type { InviteCode, InviteCodeDefinition } from "@schemavaults/auth-common";
+import type {
+  InviteCode,
+  InviteCodeDefinition,
+  InviteCodeRecord,
+} from "@schemavaults/auth-common";
 import type { Kysely } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
 import {
@@ -31,6 +35,10 @@ import {
 import { createInviteCode as createInviteCodeFn } from "./create-invite-code";
 import { listAllInviteCodes as listAllInviteCodesFn } from "./list-all-invite-codes";
 import { countInviteCodeUsages as countInviteCodeUsagesFn } from "./count-invite-code-usages";
+import {
+  revokeInviteCode as revokeInviteCodeFn,
+  type RevokeInviteCodeResult,
+} from "./revoke-invite-code";
 import { promoteToAdmin as promoteToAdminFn } from "./promote-to-admin";
 import { setUserDisabled as setUserDisabledFn } from "./set-user-disabled";
 import { updateUserProfile as updateUserProfileFn } from "./update-user-profile";
@@ -198,12 +206,27 @@ export class UserRegistry {
     return createInviteCodeFn(this.db, invite_code_def, this.debug);
   }
 
-  public async listAllInviteCodes(): Promise<readonly InviteCodeDefinition[]> {
+  public async listAllInviteCodes(): Promise<readonly InviteCodeRecord[]> {
     return listAllInviteCodesFn(this.db, this.debug);
   }
 
   public async countInviteCodeUsages(invite_code: InviteCode): Promise<number> {
     return countInviteCodeUsagesFn(this.db, invite_code, this.debug);
+  }
+
+  /**
+   * Revokes an invite code in a transaction of its own: registration refuses
+   * it from now on, while the accounts that registered with it keep it (and
+   * still count as its usages). Idempotent: `already_revoked` is true when
+   * nothing changed. Returns null when no such invite code exists.
+   */
+  public async revokeInviteCode(
+    invite_code: InviteCode,
+    revoked_by: string,
+  ): Promise<RevokeInviteCodeResult | null> {
+    return this.db
+      .transaction()
+      .execute((trx) => revokeInviteCodeFn(trx, invite_code, revoked_by, this.debug));
   }
 
   /**

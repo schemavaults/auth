@@ -839,6 +839,16 @@ describe("Unauthenticated API Requests", () => {
       });
     });
 
+    it("DELETE /api/admin/invite-codes/:inviteCode returns 401", () => {
+      cy.request({
+        method: "DELETE",
+        url: `/api/admin/invite-codes/${fakeInviteCode}`,
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
     it("POST /api/admin/users/:uid/disable returns 401", () => {
       cy.request({
         method: "POST",
