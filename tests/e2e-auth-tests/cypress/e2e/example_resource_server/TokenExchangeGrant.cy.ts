@@ -21,6 +21,10 @@
 //     server's introspection and by a resource server's route guards (the
 //     example resource server's /api/whoami reports the actor, and its
 //     POST /api/me/account-deletion refuses delegated callers);
+//   - end the delegated tokens with their actor: disabling or removing the
+//     client's service account cuts its agents off at once (introspection
+//     and the example resource server, which introspects delegated tokens,
+//     refuse them), not when they expire;
 //   - only exchange a live access token for an API server, issued to the
 //     requesting client, for a person, not yet delegated, and only while
 //     the user's access behind it stands (their authorization of the app,
@@ -783,6 +787,128 @@ describe("RFC 8693 token exchange (delegated tokens for agents)", () => {
             Origin: exampleAppOrigin,
           },
         }).its("status").should("equal", 200);
+      });
+    });
+  });
+
+  describe("ends with its actor, the app's service account", () => {
+    /** The example resource server's /api/whoami, answered or refused. */
+    function whoamiResponse(
+      access_token: string,
+    ): Cypress.Chainable<Cypress.Response<{ uid?: string; error?: string }>> {
+      return cy.request<{ uid?: string; error?: string }>({
+        method: "GET",
+        url: `${exampleAppOrigin}/api/whoami`,
+        headers: { Authorization: `Bearer ${access_token}` },
+        failOnStatusCode: false,
+      });
+    }
+
+    /**
+     * A user's token for the example API and a delegated token exchanged
+     * for it, both usable at the example resource server, plus a delegated
+     * token for this spec's own API server (to introspect as it). A user of
+     * their own per case.
+     */
+    function withDelegatedTokens(
+      run: (tokens: { subject: string; example_delegated: string; own_delegated: string }) => void,
+    ): void {
+      createUserAuthorizedForApps().then((credentials) => {
+        signIn(confidentialClientId, EXAMPLE_API_SERVER_ID, credentials).then((example_subject) => {
+          exchange({ subject_token: example_subject.access_token as string }).then((example) => {
+            expect(example.status, `exchange (${JSON.stringify(example.body)})`).to.equal(200);
+            signIn(confidentialClientId, ownApiServerId, credentials).then((own_subject) => {
+              exchange({ subject_token: own_subject.access_token as string }).then((own) => {
+                expect(own.status, `exchange (${JSON.stringify(own.body)})`).to.equal(200);
+                const tokens = {
+                  subject: example_subject.access_token as string,
+                  example_delegated: example.body.access_token as string,
+                  own_delegated: own.body.access_token as string,
+                };
+                whoamiResponse(tokens.example_delegated).its("status").should("equal", 200);
+                introspectAsOwnApiServer(tokens.own_delegated).its("active").should("equal", true);
+                run(tokens);
+              });
+            });
+          });
+        });
+      });
+    }
+
+    /** The delegated tokens are dead; the user's own token is not. */
+    function expectAgentsCutOff(tokens: {
+      subject: string;
+      example_delegated: string;
+      own_delegated: string;
+    }): void {
+      introspectAsOwnApiServer(tokens.own_delegated).should("deep.equal", { active: false });
+      whoamiResponse(tokens.example_delegated).then((response) => {
+        expect(response.status, "the resource server refuses the agent").to.equal(401);
+        expect(response.body.error, "error").to.equal("token_revoked");
+      });
+      whoamiResponse(tokens.subject).its("status").should("equal", 200);
+    }
+
+    it("when the service account is disabled, even once it is enabled again", () => {
+      withDelegatedTokens((tokens) => {
+        loginAsSuperuser();
+        serviceAccountUid().then((uid) => {
+          cy.request({
+            method: "POST",
+            url: `/api/admin/users/${uid}/disable`,
+          }).its("status").should("equal", 200);
+          cy.logout();
+
+          expectAgentsCutOff(tokens);
+          // ...and the client cannot mint its agents new ones.
+          exchange({ subject_token: tokens.subject }).then((response) =>
+            expectTokenError(response, 400, "unauthorized_client"),
+          );
+
+          loginAsSuperuser();
+          cy.request({
+            method: "DELETE",
+            url: `/api/admin/users/${uid}/disable`,
+          }).its("status").should("equal", 200);
+          cy.logout();
+
+          // Re-enabling does not bring the old tokens back...
+          expectAgentsCutOff(tokens);
+          // ...the client exchanges anew.
+          exchange({ subject_token: tokens.subject }).then((response) => {
+            expect(response.status, `exchange (${JSON.stringify(response.body)})`).to.equal(200);
+            whoamiResponse(response.body.access_token as string).its("status").should("equal", 200);
+          });
+        });
+      });
+    });
+
+    it("when the service account is removed", () => {
+      withDelegatedTokens((tokens) => {
+        loginAsSuperuser();
+        serviceAccountUid().then((removed_uid) => {
+          cy.request({
+            method: "DELETE",
+            url: `/api/apps/${confidentialClientId}/service-account`,
+          }).its("status").should("equal", 200);
+          cy.logout();
+
+          expectAgentsCutOff(tokens);
+
+          // The next exchange acts through a new service account, with a new
+          // uid, which inherits none of the removed one's tokens.
+          exchange({ subject_token: tokens.subject }).then((response) => {
+            expect(response.status, `exchange (${JSON.stringify(response.body)})`).to.equal(200);
+            whoamiResponse(response.body.access_token as string).then((whoami) => {
+              expect(whoami.status, "whoami status").to.equal(200);
+            });
+            loginAsSuperuser();
+            serviceAccountUid().then((new_uid) => {
+              expect(new_uid, "a new service account").not.to.equal(removed_uid);
+            });
+            cy.logout();
+          });
+        });
       });
     });
   });

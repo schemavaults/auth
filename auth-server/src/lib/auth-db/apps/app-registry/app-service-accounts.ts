@@ -15,9 +15,12 @@
 // At most one service account exists per app. It is created lazily by
 // the first successful client_credentials grant (or explicitly via the
 // management API) and lives with the app: deleting the app cascades to
-// the service account, and deleting the service account revokes nothing
-// retroactively beyond what deleting any user does (stateless access
-// tokens stay verifiable until they expire).
+// the service account. Its own stateless access tokens stay verifiable
+// until they expire, as any deleted user's do. The delegated (RFC 8693)
+// tokens it is the ACTOR of belong to the app's users, so nothing
+// cascades to them: disabling or deleting the service account revokes
+// those on record (setUserDisabled / deleteUser), and introspection
+// refuses any token whose actor's account is gone or disabled.
 //
 // Dynamically registered clients (RFC 7591, owner type
 // `dynamic-client-registration`) never get one: anyone can register such
@@ -222,8 +225,9 @@ export async function getOrCreateAppServiceAccount(
 
 /**
  * Delete the app's service account (via the shared user deletion, which
- * cascades issued-token records and tombstones the uid). Returns whether
- * a service account existed.
+ * cascades issued-token records, revokes the delegated tokens it is the
+ * actor of and tombstones the uid). Returns whether a service account
+ * existed.
  */
 export async function deleteAppServiceAccount(
   db: Kysely<AuthDatabase>,

@@ -15,4 +15,5 @@ export {
   revokeTokensIssuedToClientApp,
   revokeAccessTokensIssuedToClientAppForAudience,
 } from "./revoke-tokens-issued-to-client-app";
+export { revokeDelegatedTokensIssuedToClientApp } from "./revoke-delegated-tokens-issued-to-client-app";
 export type * from "./token-revocations-table";

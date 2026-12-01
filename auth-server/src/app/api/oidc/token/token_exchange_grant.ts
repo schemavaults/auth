@@ -193,8 +193,11 @@ export async function handleOidcTokenExchangeGrant({
   }
 
   // The actor: the client's own machine identity, created on first use as
-  // on the client_credentials grant. Disabling it cuts the client's agents
-  // off along with its M2M access.
+  // on the client_credentials grant. Disabling or deleting it cuts the
+  // client's agents off along with its M2M access: no new exchange (below),
+  // the delegated tokens on record are revoked (setUserDisabled /
+  // deleteUser) and introspection refuses every token it acted in
+  // (evaluateIntrospectedTokenActivity checks the actor's account).
   const { user: service_account } = await new SchemaVaultsAppRegistry(dbh.db).getOrCreateServiceAccount(
     client_app_id,
     debug,

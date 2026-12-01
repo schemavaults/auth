@@ -36,6 +36,7 @@ export {
 } from "./validate-and-consume-password-reset-token";
 export { invalidateAllTokensForUser } from "./invalidate-all-tokens-for-user";
 export { getUserTokensValidAfter } from "./get-user-tokens-valid-after";
+export { getUserAccountStatus, type UserAccountStatus } from "./get-user-account-status";
 export { isTokenIatRevoked, tokensValidAfterRevokingAt } from "./is-token-iat-revoked";
 export { createEmailVerificationToken } from "./create-email-verification-token";
 export { validateEmailVerificationToken } from "./validate-email-verification-token";

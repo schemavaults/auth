@@ -1,6 +1,7 @@
 import "server-only";
 import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
+import { revokeDelegatedTokensIssuedToClientApp } from "@/lib/auth-db/token-revocations/revoke-delegated-tokens-issued-to-client-app";
 import isValidUuid from "@/lib/is-valid-uuid";
 import { UserNotFoundError } from "./set-user-disabled";
 import { getHardcodedOrgs, type OrganizationID } from "@schemavaults/auth-common";
@@ -39,7 +40,10 @@ export interface DeleteUserResult {
  * only the user's membership rows disappear. A service account's
  * organization role (APP_SERVICE_ACCOUNT_ORGANIZATION_ROLES, keyed by its
  * app rather than its uid) is cleared here too, so a service account
- * created later for the same app starts outside the organization.
+ * created later for the same app starts outside the organization. The
+ * delegated (RFC 8693) tokens on record that a service account is the actor
+ * of are revoked here as well (`revokeDelegatedTokensIssuedToClientApp`):
+ * they belong to the app's users, so nothing cascades to them.
  *
  * The deleted uid is tombstoned in DELETED_USER_UIDS (same transaction)
  * so it can never be reassigned to a new user — third-party resource
@@ -48,7 +52,8 @@ export interface DeleteUserResult {
  *
  * Note that already-issued access tokens are stateless JWTs and remain
  * verifiable until they expire; refresh grants fail immediately once the
- * user row is gone.
+ * user row is gone, and introspection reports a delegated token inactive
+ * once the account acting in it is deleted.
  *
  * @throws {UserNotFoundError} when no user exists with the given uid.
  */
@@ -134,6 +139,10 @@ export async function deleteUser(
           .deleteFrom("app_service_account_organization_roles")
           .where("app_id", "=", existingUser.service_account_app_id)
           .execute();
+        await revokeDelegatedTokensIssuedToClientApp(
+          trx,
+          existingUser.service_account_app_id,
+        );
       }
 
       // Permanently reserve the uid: third-party resource servers may
