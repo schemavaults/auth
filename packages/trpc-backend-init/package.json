@@ -1,7 +1,7 @@
 {
   "name": "@schemavaults/trpc-backend-init",
   "description": "tRPC Server-side Router Factory",
-  "version": "0.9.127",
+  "version": "0.9.128",
   "private": false,
   "license": "UNLICENSED",
   "repository": {
@@ -9,6 +9,7 @@
     "url": "https://github.com/schemavaults/auth.git",
     "directory": "packages/trpc-backend-init"
   },
+  "type": "module",
   "dependencies": {},
   "devDependencies": {
     "typescript": "6.0.3",

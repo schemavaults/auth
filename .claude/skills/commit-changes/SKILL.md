@@ -48,6 +48,7 @@ the `on-push-main-branch-prod-cicd.yml` workflow).
 | `cypress-e2e-auth-tests-helper-commands` | `tests/cypress-e2e-auth-tests-helper-commands/package.json`      | test workspace |
 | `e2e-auth-tests`                         | `tests/e2e-auth-tests/package.json`                              | test workspace |
 | `example-nextjs-resource-server`         | `tests/example-nextjs-resource-server/package.json`              | test workspace |
+| `package-exports-tests`                  | `tests/package-exports-tests/package.json`                       | test workspace |
 
 The rows are in **dependency order** (base first). Use this order for the
 packages in a multi-package commit subject; test workspaces always come last.
@@ -77,6 +78,7 @@ cascade.
 | `cypress-e2e-auth-tests-helper-commands` | `app-definitions`, `auth-common`, `jwt`                                                         |
 | `e2e-auth-tests`                         | `app-definitions`, `auth-common`, `jwt`, `auth-client-sdk`, `cypress-e2e-auth-tests-helper-commands` |
 | `example-nextjs-resource-server`         | `auth-common`, `auth-client-sdk`, `auth-react-provider`, `auth-server-sdk`, `openapi-operations`, `openapi-docs-ui` |
+| `package-exports-tests`                  | every published package (devDeps; it checks their built `dist/`)                                |
 
 Nothing depends on `auth-ui` except `auth-server`, and nothing in the monorepo
 depends on `trpc-backend-init` or `auth-server`.
@@ -173,7 +175,7 @@ peerDependency rule above). `openapi-docs-ui` has no such edge: it still cascade
 only into `auth-server`.
 
 **Note on test workspaces:** `cypress-e2e-auth-tests-helper-commands`,
-`e2e-auth-tests` and `example-nextjs-resource-server` are never published and
+`e2e-auth-tests`, `example-nextjs-resource-server` and `package-exports-tests` are never published and
 consume every workspace package from source, so they are **not** cascade-bumped
 when a package they depend on changes. Bump one only when files inside it change
 (e.g. a new Cypress spec bumps `e2e-auth-tests`).
@@ -207,7 +209,7 @@ In parallel:
 - A file under `packages/<pkg>/...` → belongs to `<pkg>`.
 - A file under `tests/<workspace>/...` → belongs to that test workspace
   (`e2e-auth-tests`, `example-nextjs-resource-server`,
-  `cypress-e2e-auth-tests-helper-commands`). Bump it like any other package, but
+  `cypress-e2e-auth-tests-helper-commands`, `package-exports-tests`). Bump it like any other package, but
   it never cascades (see the note on test workspaces).
 - A file outside any workspace — root configs, `.github/`, `.claude/`, top-level
   `CLAUDE.md`, top-level `README.md`, root `package.json`, `turbo.json`, lockfiles

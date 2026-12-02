@@ -23,6 +23,13 @@ bun run build:server                     # Build just auth-server
 bun run build:packages                   # Build all auth packages in the packages/ directory
 ```
 
+Published packages must load in plain Node.js, not only through bundlers / Bun (issue #299). Every package's
+`tsconfig.json` sets `"tsc-alias": { "resolveFullPaths": true }`, so `tsc-alias` rewrites the extensionless
+relative imports `tsc` emits (`./foo`, `./dir`) into file names (`./foo.js`, `./dir/index.js`) in `dist/**/*.js`
+and `.d.ts`; keep it in any new package. Import a subpath of a package that has no `exports` map by its file name
+(`crypto-js/sha256.js`), and keep `"type": "module"` and existing files behind every `exports` target. The
+`@schemavaults/package-exports-tests` workspace enforces all of this.
+
 ### Linting
 ```bash
 bun run lint                                         # Lint all packages via Turborepo
@@ -43,6 +50,7 @@ bun run typecheck --filter @schemavaults/auth-ui           # Type check specific
 bun run typecheck --filter @schemavaults/openapi-operations # Type check specific package
 bun run typecheck --filter @schemavaults/openapi-docs-ui    # Type check specific package
 bun run typecheck --filter @schemavaults/e2e-auth-tests    # Type check test workspace
+bun run typecheck --filter @schemavaults/package-exports-tests # Type check test workspace
 ```
 
 ### One-off Commands
@@ -63,6 +71,7 @@ bun run test --filter @schemavaults/auth-server-sdk  # Run tests in auth-server-
 bun run test --filter @schemavaults/openapi-operations # Run tests in openapi-operations package
 bun run test --filter @schemavaults/openapi-docs-ui  # Run tests in openapi-docs-ui package
 bun run test --filter @schemavaults/auth-ui          # Run tests in auth-ui package
+bun run test --filter @schemavaults/package-exports-tests # Built dist/ of every published package loads in Node.js
 ```
 
 ## Architecture
@@ -71,6 +80,7 @@ bun run test --filter @schemavaults/auth-ui          # Run tests in auth-ui pack
 - **auth-server/**: Next.js 16 App Router application - the main auth server deployed at auth.schemavaults.com
 - **packages/**: Shared TypeScript libraries published to npm & GitHub Packages
 - **tests/e2e-auth-tests/**: Cypress E2E test suite
+- **tests/package-exports-tests/**: Regression tests (`bun test`, spawning the real `node`) that the built `dist/` of every published package loads in plain Node.js: relative imports name files, `exports` / `main` / `bin` targets exist, and each entry point loads with `import()` and `require()`. It depends on every published package, so a new package under `packages/` must be added to its devDependencies (a test fails otherwise)
 - **tests/example-nextjs-resource-server/**: Example Next.js resource server for testing login via OAuth2 PKCE flow. Its `/api/*` routes are the trial run of `@schemavaults/openapi-operations`: every operation is declared in an `operation.ts` beside its own Next.js `route.ts` under `src/app/api/` (e.g. `src/app/api/health/`, `src/app/api/organizations/[organization_id]/greeting/`), the catalogue `src/lib/api/operations.ts` collects them for the single OpenAPI document (`src/lib/api/openapi-document.ts`, served by `src/app/api/openapi.json/route.ts`), `src/lib/api/app.ts` builds the per-route Hono apps with `createOperationsAppFactory()` (refusing operations missing from the catalogue), credential resolvers come from the server SDK's `createSchemaVaultsAuthResolvers()` in `src/lib/api/auth-resolvers.ts`, and `src/lib/api/routes.test.ts` checks that route files and catalogue match with `checkNextAppRouterRoutes()`. Its `/docs` pages are the trial run of `@schemavaults/openapi-docs-ui` (`src/app/docs/`). Every page renders inside the shared header and footer of `src/components/site/` (SchemaVaults logo, navigation between the demos), and the home page groups the demos by the client app they sign in as; most E2E specs start there, so keep its `h1`, its "Login" / "Register" `<button>`s and its link `data-testid`s, and keep header labels clear of texts specs select by (see `site-links.ts`). Its `/agents` pages are the worked example of auth for agents (`src/app/agents/`, `src/lib/agents/`): users sign in as the confidential client through its existing `/openid-client-confidential/login?next=/agents` route and start agent sessions (the `AgentSessions` component of `@schemavaults/ui`), each with a sandbox from `@schemavaults/sandbox-management-sdk` and a delegated token (RFC 8693) narrowed to the scopes the user picked; a fake model calls the example API from the sandbox, and the API introspects delegated tokens (`src/lib/api/delegated-token-introspection.ts`) so revoking an agent's access or signing out cuts it off at once. The sessions and their sandboxes run in the user's browser (`src/lib/agents/browser/`: a `SandboxProvider` over `localStorage`) and the sign-in lives in sealed HttpOnly cookies, so its server keeps no state and it runs on serverless hosts (Vercel) as everywhere else. The `agents` E2E suite drives it end to end; load the `delegated-tokens` skill before changing it.
 
 ### Package Dependency Hierarchy
