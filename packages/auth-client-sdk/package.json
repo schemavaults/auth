@@ -1,7 +1,7 @@
 {
   "name": "@schemavaults/auth-client-sdk",
   "description": "TypeScript SDK for interacting with SchemaVaults Auth server or protected resources",
-  "version": "0.37.1",
+  "version": "0.37.2",
   "license": "UNLICENSED",
   "private": false,
   "repository": {
@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "typescript": "6.0.3",
-    "bun-types": "1.4.4",
+    "bun-types": "1.4.5",
     "tsc-alias": "1.9.0",
     "eslint": "9.39.1",
     "@eslint/js": "9.39.1",
@@ -41,5 +41,5 @@
   "publishConfig": {
     "access": "public"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }

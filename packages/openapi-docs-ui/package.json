@@ -1,7 +1,7 @@
 {
   "name": "@schemavaults/openapi-docs-ui",
   "description": "React.js components (built on @schemavaults/ui) and Next.js page factories for browsing an OpenAPI document: routes, permissions, and auth details",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "license": "UNLICENSED",
   "private": false,
   "repository": {
@@ -26,7 +26,7 @@
     "tsc-alias": "1.9.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "bun-types": "1.4.4",
+    "bun-types": "1.4.5",
     "eslint": "9.39.1",
     "@eslint/js": "9.39.1",
     "globals": "16.5.0",
@@ -48,7 +48,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
