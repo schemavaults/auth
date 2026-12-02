@@ -1,0 +1,32 @@
+{
+  "name": "@schemavaults/package-exports-tests",
+  "description": "Regression tests: the published @schemavaults packages load in Node.js without a bundler",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/schemavaults/auth.git",
+    "directory": "tests/package-exports-tests"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@schemavaults/app-definitions": "workspace:*",
+    "@schemavaults/auth-client-sdk": "workspace:*",
+    "@schemavaults/auth-common": "workspace:*",
+    "@schemavaults/auth-react-provider": "workspace:*",
+    "@schemavaults/auth-server-sdk": "workspace:*",
+    "@schemavaults/auth-ui": "workspace:*",
+    "@schemavaults/jwt": "workspace:*",
+    "@schemavaults/openapi-docs-ui": "workspace:*",
+    "@schemavaults/openapi-operations": "workspace:*",
+    "@schemavaults/trpc-backend-init": "workspace:*",
+    "typescript": "6.0.3",
+    "bun-types": "1.4.5"
+  },
+  "packageManager": "bun@1.4.5"
+}

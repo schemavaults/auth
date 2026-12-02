@@ -1,5 +1,7 @@
-import sha256Digest from "crypto-js/sha256";
-import base64Stringify from "crypto-js/enc-base64";
+// crypto-js has no "exports" map, so Node.js only finds its subpath modules by
+// their full file name: keep the ".js" extension.
+import sha256Digest from "crypto-js/sha256.js";
+import base64Stringify from "crypto-js/enc-base64.js";
 
 export async function cryptojs_pkg_sha256(
   code_verifier: string,
