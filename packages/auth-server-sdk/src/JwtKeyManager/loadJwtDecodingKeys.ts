@@ -1,13 +1,21 @@
 import isValidUuid from "@/is-valid-uuid";
 import type { IJwtKeyManager } from "@/JwtKeyManager";
 import { isCacheableJwtKeyManager } from "./ICacheableJwtKeyManager";
+import { isRefreshableJwtKeyManager } from "./IRefreshableJwtKeyManager";
 import {
   type ApiServerId,
   apiServerIdSchema,
 } from "@schemavaults/app-definitions";
-import { type JWKS, importAsymmetricJWK } from "@schemavaults/jwt";
+import type { JWKS } from "@schemavaults/jwt";
 import { JwtDecodingKeysetNotFoundError } from "./JwtDecodingKeysetNotFoundError";
 import { JwtKeyManagerMisconfigurationError } from "./JwtKeyManagerMisconfigurationError";
+import type { IDecodeAuthTokenKeys } from "./loadJwtDecodingKeysFromJwks";
+import { loadImportedJwtDecodingKeys } from "./importedJwtDecodingKeys";
+
+export {
+  loadJwtDecodingKeysFromJwks,
+  type IDecodeAuthTokenKeys,
+} from "./loadJwtDecodingKeysFromJwks";
 
 export interface ILoadJwtDecodingKeysOptions {
   audience_id: ApiServerId;
@@ -16,111 +24,73 @@ export interface ILoadJwtDecodingKeysOptions {
   debug?: boolean;
 }
 
-export interface IDecodeAuthTokenKeys {
-  keyset_id: string;
-  verification_key: CryptoKey;
-  decryption_key: CryptoKey;
+/** Calls the key manager, keeping misconfigurations recognizable. */
+async function fromKeyManager(
+  description: string,
+  load: () => Promise<JWKS>,
+): Promise<JWKS> {
+  let jwks: JWKS;
+  try {
+    jwks = await load();
+  } catch (e: unknown) {
+    console.error(`Failed to ${description}: `, e);
+    if (e instanceof JwtKeyManagerMisconfigurationError) {
+      throw e;
+    }
+    throw new Error(`Failed to ${description}!`, { cause: e });
+  }
+
+  if (
+    !jwks ||
+    typeof jwks !== "object" ||
+    !("keys" in jwks) ||
+    !Array.isArray(jwks.keys)
+  ) {
+    throw new TypeError("Invalid JWKS; not an object or missing 'keys' array!");
+  }
+  return jwks;
 }
 
-export async function loadJwtDecodingKeysFromJwks(
-  {
-    keyset_id,
-    jwks,
-  }: {
-    keyset_id: string;
-    jwks: JWKS;
-  },
-  debug: boolean = false,
-): Promise<IDecodeAuthTokenKeys> {
-  if (jwks.keys.length === 0) {
-    throw new JwtDecodingKeysetNotFoundError(
-      keyset_id,
-      "JWKS appears to be empty, cannot extract decoding keys from empty set!",
+/**
+ * The JWKS downloaded again for a token whose keyset the cached copy lacks,
+ * or null when the key manager cannot refresh it.
+ */
+async function refreshJwks(
+  keys_manager: IJwtKeyManager,
+  audience_id: ApiServerId,
+): Promise<JWKS | null> {
+  if (isRefreshableJwtKeyManager(keys_manager)) {
+    // Rate limited by the key manager: the cached copy while the last
+    // download is recent.
+    return await fromKeyManager("refresh JWKS from key manager", () =>
+      keys_manager.refreshJwks(audience_id),
     );
   }
-
-  if (debug) {
-    console.log(
-      `loadJwtDecodingKeysFromJwks(keyset_id='${keyset_id}', jwks.keys.length='${jwks.keys.length}')`,
-    );
+  if (isCacheableJwtKeyManager(keys_manager)) {
+    // Key managers written before refreshJwks() existed.
+    return await fromKeyManager("reload JWKS from key manager", () => {
+      keys_manager.invalidateJwksCache(audience_id);
+      return keys_manager.loadJwks(audience_id);
+    });
   }
-
-  // Loop over keys in JWKS and find the required keys
-  let verification_key: CryptoKey | undefined = undefined;
-  let decryption_key: CryptoKey | undefined = undefined;
-  function allRequiredKeysFound(): boolean {
-    return verification_key && decryption_key ? true : false;
-  }
-  for (const key of jwks.keys) {
-    const kid = key.kid;
-    if (typeof kid !== "string") {
-      throw new TypeError(`Invalid JWK in JWKS; missing 'kid' string!`);
-    }
-    if (kid === `${keyset_id}-verification`) {
-      verification_key = await importAsymmetricJWK(key);
-      if (allRequiredKeysFound()) {
-        break; // exit early if keys have been found
-      } else {
-        continue;
-      }
-    } else if (kid === `${keyset_id}-decryption`) {
-      decryption_key = await importAsymmetricJWK(key);
-      if (allRequiredKeysFound()) {
-        break; // exit early if keys have been found
-      } else {
-        continue;
-      }
-    } else {
-      continue; // not a match
-    }
-  }
-
-  const foundRequiredDecodingKeys: boolean = allRequiredKeysFound();
-  if (foundRequiredDecodingKeys && verification_key && decryption_key) {
-    return {
-      keyset_id,
-      verification_key,
-      decryption_key,
-    } satisfies IDecodeAuthTokenKeys;
-  }
-
-  // Else, not all keys were found-- handle failure gracefully
-
-  const listOfKidsInJwks: string = jwks.keys
-    .map((k) => `'${k.kid}'`)
-    .join(", ");
-  if (!verification_key && !decryption_key) {
-    console.warn(
-      `Missing both verification and decryption keys for keyset '${keyset_id}' from available keys: `,
-      listOfKidsInJwks,
-    );
-    throw new JwtDecodingKeysetNotFoundError(
-      keyset_id,
-      `Missing both verification and decryption keys for keyset '${keyset_id}'`,
-    );
-  } else if (!verification_key) {
-    console.warn(
-      `Missing verification key for keyset '${keyset_id}' from available keys: `,
-      listOfKidsInJwks,
-    );
-    throw new JwtDecodingKeysetNotFoundError(
-      keyset_id,
-      `Missing verification key for keyset '${keyset_id}'`,
-    );
-  } else if (!decryption_key) {
-    console.warn(
-      `Missing decryption key for keyset '${keyset_id}' from available keys: `,
-      listOfKidsInJwks,
-    );
-    throw new JwtDecodingKeysetNotFoundError(
-      keyset_id,
-      `Missing decryption key for keyset '${keyset_id}'`,
-    );
-  } else {
-    throw new Error("Error handling missing JWT decoding keys gracefully!");
-  }
+  return null;
 }
 
+/**
+ * The keys that verify and decrypt tokens of `keyset_id`, from the key
+ * manager's JWKS for `audience_id`.
+ *
+ * A keyset the JWKS lacks may be one the auth server has just started
+ * signing with, so a refreshable key manager is asked to download the JWKS
+ * again once. That refresh is rate limited by the key manager and keeps its
+ * cached copy until a new one arrives: a token naming a made-up keyset (any
+ * request can send one) ends in {@link JwtDecodingKeysetNotFoundError}
+ * for that request alone, at the cost of at most one download per interval.
+ *
+ * @throws {JwtDecodingKeysetNotFoundError} The keyset is not in the JWKS.
+ * @throws {JwtKeyManagerMisconfigurationError} The key manager cannot load
+ *   any JWKS because of the server's configuration.
+ */
 export async function loadJwtDecodingKeys({
   keys_manager,
   keyset_id,
@@ -137,54 +107,28 @@ export async function loadJwtDecodingKeys({
     throw new TypeError("Expected 'keyset_id' to be a valid UUID!");
   }
 
-  let jwks: JWKS;
+  const jwks: JWKS = await fromKeyManager("load JWKS from key manager", () =>
+    keys_manager.loadJwks(audience_id),
+  );
+
   try {
-    jwks = await keys_manager.loadJwks(audience_id);
+    return await loadImportedJwtDecodingKeys(jwks, keyset_id, debug);
   } catch (e: unknown) {
-    console.error("Failed to load JWKS from key manager: ", e);
-    if (e instanceof JwtKeyManagerMisconfigurationError) {
+    if (!(e instanceof JwtDecodingKeysetNotFoundError)) {
       throw e;
     }
-    throw new Error("Failed to load JWKS from key manager!", { cause: e });
-  }
-
-  if (
-    !jwks ||
-    typeof jwks !== "object" ||
-    !("keys" in jwks) ||
-    !Array.isArray(jwks.keys)
-  ) {
-    throw new TypeError("Invalid JWKS; not an object or missing 'keys' array!");
-  }
-
-  if (jwks.keys.length === 0) {
-    throw new JwtDecodingKeysetNotFoundError(
-      keyset_id,
-      "Received JWKS from JwtKeyManager but it does not appear to include any keys.",
-    );
-  }
-
-  try {
-    return await loadJwtDecodingKeysFromJwks({ keyset_id, jwks }, debug);
-  } catch (e: unknown) {
-    // On keyset-not-found, invalidate cache and retry once with fresh JWKS
-    if (
-      e instanceof JwtDecodingKeysetNotFoundError &&
-      isCacheableJwtKeyManager(keys_manager)
-    ) {
-      if (debug) {
-        console.log(
-          `[loadJwtDecodingKeys] Keyset '${keyset_id}' not found in cached JWKS — invalidating cache and retrying`,
-        );
-      }
-      keys_manager.invalidateJwksCache(audience_id);
-      const freshJwks = await keys_manager.loadJwks(audience_id);
-      return await loadJwtDecodingKeysFromJwks(
-        { keyset_id, jwks: freshJwks },
-        debug,
+    if (debug) {
+      console.log(
+        `[loadJwtDecodingKeys] Keyset '${keyset_id}' not found in cached JWKS — refreshing it (rate limited) and retrying`,
       );
     }
-    throw e;
+    const refreshed: JWKS | null = await refreshJwks(keys_manager, audience_id);
+    if (refreshed === null || refreshed === jwks) {
+      // Nothing new to look in: the key manager cannot refresh, or it
+      // answered the same copy (refreshed recently, or the download failed).
+      throw e;
+    }
+    return await loadImportedJwtDecodingKeys(refreshed, keyset_id, debug);
   }
 }
 
