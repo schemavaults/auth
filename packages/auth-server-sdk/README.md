@@ -272,14 +272,49 @@ export const dynamic = "force-dynamic";
 `buildOAuthProtectedResourceMetadata()` and `oauthProtectedResourceMetadataUrl()`
 (the RFC 9728 §3.1 metadata URL of a resource URL) are exported for other hosts.
 
-## When the JWKS cannot be loaded
+## How the JWKS is cached and refreshed
 
 Route guards verify tokens with the JWKS that `RemoteJwtKeyManager` downloads from the
-auth server using your JWKS access key. When the auth server refuses that download (a 4xx:
-the key is not the API server's active one, or the API server id is wrong) or
-`SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY` is not a usable private key, the key manager
-throws `JwtKeyManagerMisconfigurationError` (`reason`: `jwks_download_refused` /
-`jwks_access_private_key_unusable`). No token can verify until the configuration is fixed,
+auth server (`GET /api/jwks/{audience}`, with a JWKS access assertion). Every instance in
+the process shares one cache per auth server and API server:
+
+- A downloaded JWKS is used for `cache_ttl_ms` (5 minutes), then downloaded again. Requests
+  that need it while a download runs wait for that download instead of starting their own.
+- A token whose header names a keyset the cached JWKS lacks makes it download again before
+  the TTL (the auth server may have just started signing with a new keyset), at most once per
+  `min_refresh_interval_ms` (30 seconds) after the last download. The header is read before
+  anything about the token is verified, so any request can name a made-up keyset: such
+  requests answer 401 and cost the auth server at most one download per interval, and the
+  cached keys stay in place for everyone else. A keyset the auth server really started using
+  is picked up within the interval.
+- When a download fails (an outage, a timeout after `fetch_timeout_ms` (10 seconds), or a
+  refusal), a JWKS downloaded at most `max_stale_ms` (1 hour) ago keeps verifying tokens, the
+  failure is logged, and the download is retried at most once per `min_refresh_interval_ms`.
+- The keys imported from a downloaded JWKS are kept with it, so they are not re-imported on
+  every request.
+
+```ts
+new RemoteJwtKeyManager({
+  cache_ttl_ms: 5 * 60 * 1000,
+  min_refresh_interval_ms: 30 * 1000,
+  max_stale_ms: 60 * 60 * 1000,
+  fetch_timeout_ms: 10 * 1000,
+});
+```
+
+Custom key managers that cache the JWKS should implement `IRefreshableJwtKeyManager`
+(`refreshJwks(audienceId, { minIntervalMs })`, rate limited and never discarding the cached
+copy first). `invalidateJwksCache()` (`ICacheableJwtKeyManager`) is deprecated: on
+`RemoteJwtKeyManager` it no longer discards the cached JWKS but makes the next `loadJwks()` a
+`refreshJwks()`.
+
+## When the JWKS cannot be loaded
+
+When the auth server refuses the JWKS download (a 4xx: the key is not the API server's active
+one, or the API server id is wrong) or `SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY` is not a
+usable private key, and no JWKS downloaded within `max_stale_ms` is cached (on a cold start,
+say), the key manager throws `JwtKeyManagerMisconfigurationError` (`reason`:
+`jwks_download_refused` / `jwks_access_private_key_unusable`). No token can verify until the configuration is fixed,
 so the guards report a server misconfiguration instead of an unauthenticated request
 (signing in again would only mint another token the server cannot verify, and the browser
 would loop through the login flow):
