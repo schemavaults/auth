@@ -34,6 +34,7 @@ import { setApiServerDelegatedTokenPolicy } from "@/app/api/apis/[api_server_id]
 import {
   createApiServerScope,
   listApiServerScopes,
+  syncApiServerScopes,
 } from "@/app/api/apis/[api_server_id]/scopes/operation";
 import {
   deleteApiServerScope,
@@ -55,6 +56,7 @@ export const apisOperations: readonly AnyOperationDefinition[] = [
   deleteApiServerDomain,
   listApiServerScopes,
   createApiServerScope,
+  syncApiServerScopes,
   updateApiServerScope,
   deleteApiServerScope,
   getAppToApiServerConnection,
