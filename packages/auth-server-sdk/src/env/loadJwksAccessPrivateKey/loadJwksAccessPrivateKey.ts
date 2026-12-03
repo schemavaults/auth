@@ -10,12 +10,24 @@ import {
 export const JWKS_ACCESS_PRIVATE_KEY_ENV_VAR_NAME =
   "SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY" as const;
 
+export interface LoadJwksAccessPrivateKeyOptions {
+  /**
+   * Log how the key was found and parsed, INCLUDING THE DECODED PRIVATE KEY
+   * (PEM) when it is base64url-encoded. Only for debugging a key that will not
+   * load, never where logs are shared or kept. Default: false, whatever
+   * `NODE_ENV` is.
+   */
+  debug?: boolean;
+}
+
 export default async function loadJwksAccessPrivateKey(
   env: object = process.env,
+  options: LoadJwksAccessPrivateKeyOptions = {},
 ): Promise<CryptoKey> {
-  const debug: boolean =
-    "NODE_ENV" in env &&
-    (env["NODE_ENV"] === "development" || env["NODE_ENV"] === "test");
+  // Only an explicit opt-in, never NODE_ENV: in debug mode the key itself is
+  // logged, and development / test logs end up in CI output and shared
+  // terminals.
+  const debug: boolean = options.debug === true;
 
   if (
     typeof env === "object" &&

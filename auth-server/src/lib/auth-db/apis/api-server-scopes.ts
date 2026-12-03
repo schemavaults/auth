@@ -257,6 +257,12 @@ export interface SyncApiServerScopesOptions {
   scopes: readonly ApiScopeManifestEntry[];
   /** Plan and report without writing. */
   dry_run: boolean;
+  /**
+   * Recorded as `created_by` of the scopes the sync creates: the user who
+   * imported a manifest in the console. Omitted (null) for a resource
+   * server's own sync.
+   */
+  created_by?: string | null;
 }
 
 /**
@@ -266,8 +272,9 @@ export interface SyncApiServerScopesOptions {
  * the same API server row lock as {@link createApiServerScope}. Never
  * deletes; defined scopes the list leaves out come back as
  * `not_in_manifest`. See `planApiServerScopeSync` for the rule. A dry run
- * plans (and checks the limit) without writing. Synced scopes have no
- * `created_by`.
+ * plans (and checks the limit) without writing. Created scopes get
+ * `created_by` when given (a manifest imported in the console, `PUT
+ * /api/apis/{api_server_id}/scopes`), none otherwise.
  *
  * @returns what was (or would be) done, or null when no such API server
  * is registered.
@@ -278,7 +285,7 @@ export interface SyncApiServerScopesOptions {
  */
 export async function syncApiServerScopes(
   db: Kysely<AuthDatabase>,
-  { api_server_id, scopes, dry_run }: SyncApiServerScopesOptions,
+  { api_server_id, scopes, dry_run, created_by = null }: SyncApiServerScopesOptions,
 ): Promise<ApiServerScopeSyncResult | null> {
   assertApiServerId(api_server_id);
   if (isHardcodedApiServerId(api_server_id)) {
@@ -337,7 +344,7 @@ export async function syncApiServerScopes(
                 // One millisecond apart so listings (oldest first) keep the
                 // manifest's order.
                 created_at: now + index,
-                created_by: null,
+                created_by,
               }),
             ),
           )

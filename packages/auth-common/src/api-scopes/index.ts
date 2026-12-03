@@ -70,3 +70,17 @@ export type {
   ApiServerScopeSyncResult,
   SyncApiServerScopesResponse,
 } from "./scope-sync";
+
+export {
+  API_SERVER_SCOPES_JSON_SCHEMA_FILE_NAME,
+  isApiServerScopesJsonSchemaReference,
+  apiScopeManifestSchema,
+  formatApiScopeManifestIssuePath,
+  parseApiScopeManifestJson,
+} from "./scope-manifest";
+export type {
+  ApiScopeManifest,
+  ApiScopeManifestInput,
+  ApiScopeManifestIssue,
+  ApiScopeManifestParseResult,
+} from "./scope-manifest";

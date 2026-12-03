@@ -69,7 +69,9 @@ import type {
 import type {
   AppConsentStatus,
   ConnectedApp,
+  ApiScopeManifestInput,
   ApiServerScope,
+  ApiServerScopeSyncResult,
   AppApiScopePolicy,
   ServiceAccountOrganizationMembershipRole,
   CreateApiServerScopeRequest,
@@ -2411,6 +2413,26 @@ export class SchemaVaultsAuthClient
       auth_server_uri: this.auth_server_uri,
       api_server_id,
       api_server_scope_id,
+    });
+  }
+
+  public async syncApiServerScopes(
+    api_server_id: ApiServerId,
+    manifest: ApiScopeManifestInput,
+    options: { dry_run?: boolean } = {},
+  ): Promise<ApiServerScopeSyncResult> {
+    if (!options.dry_run) {
+      this.assertAppAndApiManagementWriteAccess("syncApiServerScopes");
+    }
+    const fn = await import("@/lib/api-server-scopes").then(
+      (m) => m.syncApiServerScopes,
+    );
+    return await fn({
+      adapter: this.adapter,
+      auth_server_uri: this.auth_server_uri,
+      api_server_id,
+      manifest,
+      dry_run: options.dry_run === true,
     });
   }
 

@@ -6,13 +6,17 @@ import {
   type AppId,
 } from "@schemavaults/app-definitions";
 import {
+  apiScopeManifestSchema,
   apiServerScopeSchema,
+  apiServerScopeSyncResultSchema,
   appApiScopePolicySchema,
   createApiServerScopeRequestSchema,
   updateApiServerScopeRequestSchema,
   updateAppApiConnectionFirstPartyRequestSchema,
   updateAppApiScopePolicyRequestSchema,
+  type ApiScopeManifestInput,
   type ApiServerScope,
+  type ApiServerScopeSyncResult,
   type AppApiScopePolicy,
   type CreateApiServerScopeRequest,
   type UpdateApiServerScopeRequest,
@@ -160,6 +164,51 @@ export async function deleteApiServerScope({
   if (!response.ok) {
     await readFailureMessage(response, "delete API scope");
   }
+}
+
+const syncResponseSchema = z
+  .object({ success: z.literal(true), data: apiServerScopeSyncResultSchema })
+  .loose();
+
+/**
+ * `PUT /api/apis/[api_server_id]/scopes`: imports a scope manifest (the
+ * contents of an `api-scopes.json` file): creates the scopes it adds and
+ * updates the ones whose description (or given `allow_dynamic_clients`)
+ * changed, never deleting any (`not_in_manifest` lists the scopes it
+ * leaves out). `dry_run` reports the same without writing. The manifest's
+ * `$schema` may name any auth server's manifest JSON Schema. Requires
+ * management access to the API server.
+ */
+export async function syncApiServerScopes({
+  adapter,
+  auth_server_uri,
+  api_server_id,
+  manifest,
+  dry_run = false,
+}: IApiServerScopesRequestOpts & {
+  manifest: ApiScopeManifestInput;
+  dry_run?: boolean;
+}): Promise<ApiServerScopeSyncResult> {
+  await apiServerIdSchema.parseAsync(api_server_id);
+  const body = await apiScopeManifestSchema.parseAsync(manifest);
+  const url = `${scopesUrl(auth_server_uri, api_server_id)}${dry_run ? "?dry_run=true" : ""}`;
+  const response = await adapter.fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "include",
+  });
+  if (!response.ok) {
+    return await readFailureMessage(
+      response,
+      dry_run ? "preview the scope manifest import" : "import the scope manifest",
+    );
+  }
+  const parsed = syncResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    throw new Error("Scope manifest import response was malformed", { cause: parsed.error });
+  }
+  return parsed.data.data;
 }
 
 function scopePolicyUrl(auth_server_uri: string, api_server_id: ApiServerId, client_app_id: AppId): string {

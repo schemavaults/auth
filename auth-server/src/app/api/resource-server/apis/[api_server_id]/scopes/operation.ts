@@ -7,12 +7,12 @@ import {
   API_SERVER_SCOPES_JSON_SCHEMA_PATH,
   MAX_API_SCOPES_PER_API_SERVER,
   syncApiServerScopesRequestSchema,
-  syncApiServerScopesResponseSchema,
   type ApiServerScopeSyncResult,
 } from "@schemavaults/auth-common";
 import { z, requireAuth, withOpenApi } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { jwksAccessAssertionScheme } from "@/lib/api/auth-schemes";
+import { SyncApiServerScopesResponse, scopeSyncDryRunQuery } from "@/lib/api/domain-schemas/apis";
 import {
   jwksAssertionErrorResponses,
   ResourceServerBadRequestResponse,
@@ -40,15 +40,6 @@ export const SyncApiServerScopesRequest = withOpenApi(
   },
 );
 
-export const SyncApiServerScopesResponse = withOpenApi(
-  syncApiServerScopesResponseSchema,
-  "SyncApiServerScopesResponse",
-  {
-    description:
-      "What the sync did (or, for a dry run, would do): `created` and `updated` scopes (`previous` holds the earlier values of the fields that changed), the values of the listed scopes that were `unchanged`, and the scopes the API server defines that the list leaves out (`not_in_manifest`), which are kept.",
-  },
-);
-
 /**
  * Lets a resource server define its API scopes from code: it sends its
  * whole scope list (a manifest) and the auth server creates the missing
@@ -73,12 +64,7 @@ export const syncResourceServerApiScopes = defineOperation({
         example: "notes-api",
       }),
     }),
-    query: z.object({
-      dry_run: z.enum(["true", "false"]).optional().openapi({
-        description: "`true` reports what the sync would do without writing anything",
-        example: "true",
-      }),
-    }),
+    query: scopeSyncDryRunQuery,
     body: { schema: SyncApiServerScopesRequest },
   },
   responses: {
