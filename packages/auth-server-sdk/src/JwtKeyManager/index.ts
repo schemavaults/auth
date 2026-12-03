@@ -4,6 +4,11 @@ export type { IJsonWebKeySetsStore } from "./JsonWebKeySetsStore";
 export type { IJwtKeyManager } from "./IJwtKeyManager";
 export type { ICacheableJwtKeyManager } from "./ICacheableJwtKeyManager";
 export { isCacheableJwtKeyManager } from "./ICacheableJwtKeyManager";
+export type {
+  IRefreshableJwtKeyManager,
+  RefreshJwksOptions,
+} from "./IRefreshableJwtKeyManager";
+export { isRefreshableJwtKeyManager } from "./IRefreshableJwtKeyManager";
 
 export { DatabaseConnectedJwtKeyManager } from "./DatabaseConnectedJwtKeyManager";
 export { RemoteJwtKeyManager } from "./RemoteJwtKeyManager";
