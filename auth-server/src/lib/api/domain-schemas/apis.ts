@@ -3,6 +3,7 @@ import {
   apiServerDomainVerificationMethodSchema,
   apiServerDomainVerificationSchema,
   apiServerIdSchema,
+  schemaVaultsApiServerCreationRequestSchema,
   schemaVaultsApiServerDefinitionSchema,
   schemaVaultsApiServerDomainRefSchema,
 } from "@schemavaults/app-definitions";
@@ -73,6 +74,33 @@ export const ListApiServerDomainsResponse = z
     }),
   })
   .openapi("ListApiServerDomainsResponse");
+
+/** Body of `POST /api/apis`: the API server definition plus its optional initial domains. */
+export const ApiServerCreationRequest = withOpenApi(
+  schemaVaultsApiServerCreationRequestSchema,
+  "ApiServerCreationRequest",
+  {
+    description:
+      "An API server registration (`ApiServerDefinition`) plus `initial_domains`: up to 10 domains (http(s) base URLs: an origin, optionally with a path; no query, fragment or credentials) to register with it, each in one app environment. They are stored in canonical form (lowercase origin without a default port, path without a trailing slash); listing the same domain twice for one environment is refused. Every domain starts unverified and must be verified after the API server is created.",
+  },
+);
+
+/** Response of `POST /api/apis`. */
+export const CreateApiServerResponse = z
+  .object({
+    success: z.literal(true),
+    message: z.string(),
+    resource_id: z.string().openapi({ description: "The API server id" }),
+    domains: z.array(ApiServerDomainRef).readonly().openapi({
+      description:
+        "The domains registered from `initial_domains`, as stored (canonical form) and in the order requested, with the `api_server_domain_ref_id` their verification endpoint takes. Empty when the request listed none.",
+    }),
+    domain_verifications: z.array(ApiServerDomainVerification).readonly().openapi({
+      description:
+        "The verification state of each domain in `domains` (index-aligned): every one starts unverified. Publish its `dns_txt_record` and call `POST /api/apis/{api_server_id}/domains/{api_server_domain_ref_id}/verify`.",
+    }),
+  })
+  .openapi("CreateApiServerResponse");
 
 /** Response of `POST /api/apis/{api_server_id}/domains`. */
 export const AddApiServerDomainResponse = z

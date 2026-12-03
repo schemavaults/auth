@@ -6,6 +6,8 @@ export { getApiServer } from './get-api-server';
 export { getApiServerDomains } from './get-api-server-domains';
 export { registerApiServer } from './register-api-server';
 export type { RegisterApiServerOptions } from './register-api-server';
+export { registerApiServerWithDomains } from './register-api-server-with-domains';
+export type { RegisterApiServerWithDomainsOptions, RegisteredApiServerDomains } from './register-api-server-with-domains';
 export { listAllApiServers } from './list-all-api-servers';
 export { listApiServersAccessibleToUser } from './list-api-servers-accessible-to-user';
 export { listUserOwnedApiServers } from './list-user-owned-api-servers';

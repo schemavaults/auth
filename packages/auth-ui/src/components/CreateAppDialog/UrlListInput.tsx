@@ -22,7 +22,8 @@ export interface UrlListInputProps {
 
 /**
  * A list of URL inputs with "add" / "remove" buttons, for the create app
- * form's domains and callback URLs. Always keeps at least one row.
+ * form's domains and callback URLs and the create API server form's
+ * domains. Always keeps at least one row.
  */
 export function UrlListInput({
   id,

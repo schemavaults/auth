@@ -217,6 +217,39 @@ await client.signInWithDeviceAuthorization({
   `startDeviceAuthorization()` / `pollDeviceAuthorization()` from
   `@schemavaults/auth-server-sdk/confidential-client` instead.
 
+## Registering an API server with its domains
+
+`createApiServer()` takes the API server definition plus optional
+`initial_domains`: the http(s) base URLs (an origin, optionally with a path)
+it is reached at, each in one app environment. The auth server registers
+them in the same transaction as the API server (if any is refused, nothing
+is created) and stores them in canonical form.
+
+Domain verification is required after creation: every domain starts
+unverified. The resolved `domain_verifications` (index-aligned with
+`domains`) name the DNS TXT record that proves control of each domain;
+publish it, then call `verifyApiServerDomain()`:
+
+```ts
+const { domains, domain_verifications } = await client.createApiServer({
+  api_server_id: "notes-api",
+  api_server_name: "Notes API",
+  api_server_description: "",
+  created_at: Date.now(),
+  public: false,
+  hardcoded: false,
+  owner_type: "user",
+  initial_domains: [{ domain: "https://api.example.com", environment: "production" }],
+});
+// Publish domain_verifications[0].dns_txt_record, then:
+await client.verifyApiServerDomain("notes-api", domains[0].api_server_domain_ref_id);
+```
+
+Until a domain is verified, another API server's verified registration of
+it takes precedence, and once the auth server requires verified domains
+(its `require_api_server_domain_verification` setting) unverified ones no
+longer resolve RFC 8707 `resource` URLs to the API server.
+
 ## Dynamic client registration (RFC 7591)
 
 Auth servers that enable the `allow_dynamic_client_registration` setting
