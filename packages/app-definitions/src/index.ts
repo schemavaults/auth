@@ -84,6 +84,16 @@ export {
 export type * from "./api-server-definition";
 
 export {
+  schemaVaultsApiServerCreationRequestSchema,
+  initialApiServerDomainSchema,
+  isApiServerBaseUrl,
+  canonicalApiServerDomain,
+  MAX_INITIAL_API_SERVER_DOMAINS,
+  API_SERVER_DOMAIN_MAX_LENGTH,
+} from "./api-server-creation-request";
+export type * from "./api-server-creation-request";
+
+export {
   API_SERVER_DOMAIN_VERIFICATION_METHODS,
   apiServerDomainVerificationMethodSchema,
   apiServerDomainVerificationTxtRecordSchema,

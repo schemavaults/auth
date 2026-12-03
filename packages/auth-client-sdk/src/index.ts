@@ -197,6 +197,7 @@ export type {
   ConnectAppToApiServerOptions,
   IConnectAppToApiServerOpts,
 } from "./lib/connect-app-to-api-server";
+export type { CreatedApiServer, ICreateApiServerOpts } from "./lib/create-api-server";
 export { API_SERVER_DOMAIN_VERIFICATION_ERRORS } from "./lib/api-server-domain-verification";
 export type {
   ApiServerDomainVerificationAttempt,

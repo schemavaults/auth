@@ -80,6 +80,7 @@ import type {
 } from "@schemavaults/auth-common";
 import type { ApiServerDynamicClientPolicyUpdate } from "@/lib/update-api-server-dynamic-client-policy";
 import type { ApiServerDomainVerificationAttempt } from "@/lib/api-server-domain-verification";
+import type { CreatedApiServer } from "@/lib/create-api-server";
 import type { ConnectAppToApiServerOptions } from "@/lib/connect-app-to-api-server";
 import type {
   ApiServerDomainVerification,
@@ -104,6 +105,7 @@ import {
   schemaVaultsAppEnvironmentSchema,
   type SchemaVaultsApp,
   type SchemaVaultsAppCreationRequest,
+  type SchemaVaultsApiServerCreationRequest,
   type SchemaVaultsApiServerDefinition,
   type SchemaVaultsApiServerDomainRef,
   type SchemaVaultsAppDomainRef,
@@ -2235,8 +2237,8 @@ export class SchemaVaultsAuthClient
   }
 
   public async createApiServer(
-    api_server_definition: SchemaVaultsApiServerDefinition,
-  ): Promise<void> {
+    api_server_definition: SchemaVaultsApiServerCreationRequest,
+  ): Promise<CreatedApiServer> {
     this.assertAppAndApiManagementWriteAccess("createApiServer");
     const fn = await import("@/lib/create-api-server").then((m) => m.default);
     return await fn({

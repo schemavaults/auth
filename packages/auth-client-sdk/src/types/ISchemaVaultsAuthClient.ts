@@ -34,6 +34,7 @@ import type {
   SchemaVaultsApiServerDomainRef,
   SchemaVaultsApp,
   SchemaVaultsAppCreationRequest,
+  SchemaVaultsApiServerCreationRequest,
   SchemaVaultsAppCallbackUrlRef,
   SchemaVaultsAppDomainRef,
 } from "@schemavaults/app-definitions";
@@ -68,6 +69,7 @@ import type {
 } from "@schemavaults/auth-common";
 import type { ApiServerDynamicClientPolicyUpdate } from "@/lib/update-api-server-dynamic-client-policy";
 import type { ApiServerDomainVerificationAttempt } from "@/lib/api-server-domain-verification";
+import type { CreatedApiServer } from "@/lib/create-api-server";
 import type { ConnectAppToApiServerOptions } from "@/lib/connect-app-to-api-server";
 import type {
   ApiServerDomainVerification,
@@ -706,13 +708,19 @@ export interface ISchemaVaultsAuthClient {
 
   /**
    * @name createApiServer
-   * @description Create an API server reference in the auth-server database
-   * @argument API server definition to write to database
-   * @returns A promise resolving if creation succeeds
+   * @description Create an API server reference in the auth-server database,
+   * together with the optional `initial_domains` (http(s) base URLs, written
+   * in the same transaction: if any is refused, nothing is created). Domain
+   * verification is required after creation: every domain starts
+   * unverified, so publish the DNS TXT record each one's
+   * `domain_verifications` entry names, then call `verifyApiServerDomain()`.
+   * @argument API server definition (plus optional initial domains) to write to database
+   * @returns A promise resolving to the registered domains and their
+   * (pending) verification state if creation succeeds
    */
   createApiServer: (
-    api_server_definition: SchemaVaultsApiServerDefinition,
-  ) => Promise<void>;
+    api_server_definition: SchemaVaultsApiServerCreationRequest,
+  ) => Promise<CreatedApiServer>;
 
   /**
    * @name createApiServerDomain

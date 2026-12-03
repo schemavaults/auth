@@ -14,7 +14,7 @@ import {
   Textarea,
   useToast,
 } from "@schemavaults/ui";
-import { useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, useTransition, type ReactElement } from "react";
 
 import {
   DialogDescription,
@@ -27,6 +27,7 @@ import { useAppEnvironment, useAuth } from "@schemavaults/auth-react-provider";
 import { useSWRConfig } from "swr";
 import {
   type RequestedResourceOwnership,
+  type SchemaVaultsApiServerCreationRequest,
   type SchemaVaultsApiServerDefinition,
   schemaVaultsApiServerDefinitionSchema,
   type SchemaVaultsAppEnvironment,
@@ -35,6 +36,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Server } from "lucide-react";
 import { useAuthUiFriendlyName } from "@/components/FriendlyNameProvider";
 import { requestedOwnershipToDefinitionFields } from "@/components/CreateAppDialog/requested-ownership-fields";
+import { InitialApiServerDomainsFields } from "./InitialApiServerDomainsFields";
+import {
+  buildInitialApiServerDomains,
+  emptyInitialApiServerDomains,
+  type InitialApiServerDomainsErrors,
+  type InitialApiServerDomainsValue,
+} from "./initial-api-server-domains";
 import {
   ResourceOwnershipPicker,
   describeRequestedResourceOwnership,
@@ -44,6 +52,13 @@ import {
   type CreateResourceOwnershipOptions,
   type ResourceOwnershipSelection,
 } from "@/components/ResourceOwnershipPicker";
+
+/** The success toast's reminder that the new domains need verifying. */
+function describeUnverifiedDomains(count: number): string {
+  return count === 1
+    ? "Its domain starts unverified: verify it on the API server's page."
+    : `Its ${count} domains start unverified: verify them on the API server's page.`;
+}
 
 interface CreateApiServerFormProps {
   clearApiServersCache: (
@@ -95,6 +110,15 @@ export function CreateApiServerForm({
   const environment: SchemaVaultsAppEnvironment = useAppEnvironment();
   const auth = useAuth();
   const { mutate } = useSWRConfig();
+  const [submitting, startSubmitting] = useTransition();
+  // Optional domains, created unverified in the same transaction as the
+  // API server (see <InitialApiServerDomainsFields />).
+  const [domains, setDomains] = useState<InitialApiServerDomainsValue>(() =>
+    emptyInitialApiServerDomains(environment),
+  );
+  const [domainErrors, setDomainErrors] = useState<
+    InitialApiServerDomainsErrors | undefined
+  >(undefined);
 
   async function onSubmit(
     values: SchemaVaultsApiServerDefinition,
@@ -119,6 +143,18 @@ export function CreateApiServerForm({
       return;
     }
 
+    const builtDomains = buildInitialApiServerDomains(domains);
+    if (!builtDomains.ok) {
+      setDomainErrors(builtDomains.errors);
+      toast({
+        variant: "destructive",
+        title: "Check the API server's domains",
+      });
+      return;
+    }
+    setDomainErrors(undefined);
+    const { initial_domains } = builtDomains;
+
     if (environment === "development") {
       console.log("Submitting API creation form...");
       toast({
@@ -127,39 +163,49 @@ export function CreateApiServerForm({
       });
     }
 
-    try {
-      const authClient = auth.ready ? auth.client.current : undefined;
-      if (!authClient) {
-        throw new Error("Auth client is not available");
-      }
-      await authClient.createApiServer({
+    startSubmitting(async () => {
+      const requestBody: SchemaVaultsApiServerCreationRequest = {
         ...values,
         // The owner comes from the "Owner" field only.
         ...requestedOwnershipToDefinitionFields(requestedOwnership),
-      });
-    } catch (e: unknown) {
-      toast({
-        variant: "destructive",
-        title: "Failed to create new API server",
-        description:
-          e instanceof Error ? e.message : `Failed to send network request`,
-      });
-      return;
-    }
+        ...(initial_domains.length > 0 ? { initial_domains } : {}),
+      };
 
-    toast({
-      variant: "default",
-      title: "Created new API server successfully",
-      description: describeRequestedResourceOwnership(
+      try {
+        const authClient = auth.ready ? auth.client.current : undefined;
+        if (!authClient) {
+          throw new Error("Auth client is not available");
+        }
+        // The SDK validates the body against the creation request schema.
+        await authClient.createApiServer(requestBody);
+      } catch (e: unknown) {
+        toast({
+          variant: "destructive",
+          title: "Failed to create new API server",
+          description:
+            e instanceof Error ? e.message : `Failed to send network request`,
+        });
+        return;
+      }
+
+      const owner: string = describeRequestedResourceOwnership(
         requestedOwnership,
         choices,
         friendlyName,
-      ),
+      );
+      toast({
+        variant: "default",
+        title: "Created new API server successfully",
+        description:
+          initial_domains.length > 0
+            ? `${owner} ${describeUnverifiedDomains(initial_domains.length)}`
+            : owner,
+      });
+      clearApiServersCache(mutate);
+      form.reset({ ...defaultValues, api_server_id: uuid() });
+      setDomains(emptyInitialApiServerDomains(environment));
+      onSuccess();
     });
-    clearApiServersCache(mutate);
-    form.reset({ ...defaultValues, api_server_id: uuid() });
-    onSuccess();
-    return;
   }
 
   return (
@@ -184,6 +230,7 @@ export function CreateApiServerForm({
             setSelection(next);
             setOrganizationError(undefined);
           }}
+          disabled={submitting}
           organizationError={organizationError}
         />
         <FormField
@@ -193,7 +240,11 @@ export function CreateApiServerForm({
             <FormItem>
               <FormLabel>API Server Name</FormLabel>
               <FormControl>
-                <Input placeholder={"My New Resource Server"} {...field} />
+                <Input
+                  placeholder={"My New Resource Server"}
+                  {...field}
+                  disabled={submitting}
+                />
               </FormControl>
               <FormDescription>
                 Give a user-friendly name to the new backend API server
@@ -210,7 +261,11 @@ export function CreateApiServerForm({
             <FormItem>
               <FormLabel>API Server ID</FormLabel>
               <FormControl>
-                <Input placeholder={"my-new-resource-server"} {...field} />
+                <Input
+                  placeholder={"my-new-resource-server"}
+                  {...field}
+                  disabled={submitting}
+                />
               </FormControl>
               <FormDescription>
                 A unique identifier for the API server. Must start with a
@@ -232,6 +287,7 @@ export function CreateApiServerForm({
                 <Textarea
                   placeholder="This API server provides search functionality to my new app."
                   {...field}
+                  disabled={submitting}
                 />
               </FormControl>
               <FormDescription>
@@ -251,6 +307,8 @@ export function CreateApiServerForm({
                 <Checkbox
                   checked={field.value}
                   onCheckedChange={field.onChange}
+                  disabled={submitting}
+                  onBlur={field.onBlur}
                 />
               </FormControl>
               <FormDescription className="w-full">
@@ -261,11 +319,21 @@ export function CreateApiServerForm({
             </FormItem>
           )}
         />
+        <InitialApiServerDomainsFields
+          value={domains}
+          onChange={(next: InitialApiServerDomainsValue): void => {
+            setDomains(next);
+            // Row errors are index-aligned: drop them once rows change.
+            setDomainErrors(undefined);
+          }}
+          errors={domainErrors}
+          disabled={submitting}
+        />
         <DialogFooter>
           <Button
             id="submit-create-api-server-form-button"
             type="submit"
-            disabled={!selection}
+            disabled={submitting || !selection}
           >
             <Server className="h-4 w-4 mr-2" />
             Create Server Application
