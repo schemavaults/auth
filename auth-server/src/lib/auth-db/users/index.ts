@@ -32,7 +32,7 @@ export { createUser } from "./create-user";
 export { InviteCodeExhaustedError, InviteCodeRevokedError } from "./invite-code-errors";
 export { createPasswordResetToken } from "./create-password-reset-token";
 export { validatePasswordResetToken } from "./validate-password-reset-token";
-export { consumePasswordResetToken } from "./consume-password-reset-token";
+export { consumePasswordResetTokensForUser } from "./consume-password-reset-tokens-for-user";
 export { updateUserPassword } from "./update-user-password";
 export {
   validateAndConsumePasswordResetToken,
