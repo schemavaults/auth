@@ -49,7 +49,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuth } from "@schemavaults/auth-react-provider";
 import type { ISchemaVaultsAuthClient } from "@schemavaults/auth-client-sdk";
 import { LocalDateTime } from "@schemavaults/auth-ui";
-import { ListChecks, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { FileJson, ListChecks, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { ImportApiScopeManifestDialog } from "./ImportApiScopeManifestDialog";
 
 export interface ApiServerScopesCardProps {
   api_server_id: ApiServerId;
@@ -77,6 +78,7 @@ export const ApiServerScopesCard: FC<ApiServerScopesCardProps> = ({
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ApiServerScope | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ApiServerScope | null>(null);
 
@@ -249,22 +251,42 @@ export const ApiServerScopesCard: FC<ApiServerScopesCardProps> = ({
         )}
 
         {canManage && (
-          <Button
-            variant="outline"
-            disabled={busy || atLimit}
-            title={
-              atLimit
-                ? `An API server defines at most ${MAX_API_SCOPES_PER_API_SERVER} scopes`
-                : undefined
-            }
-            onClick={() => setAddDialogOpen(true)}
-            data-testid="add-api-server-scope-button"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add scope
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={busy || atLimit}
+              title={
+                atLimit
+                  ? `An API server defines at most ${MAX_API_SCOPES_PER_API_SERVER} scopes`
+                  : undefined
+              }
+              onClick={() => setAddDialogOpen(true)}
+              data-testid="add-api-server-scope-button"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add scope
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              title="Create and update scopes from an api-scopes.json manifest"
+              onClick={() => setImportDialogOpen(true)}
+              data-testid="import-api-scope-manifest-button"
+            >
+              <FileJson className="h-4 w-4 mr-2" />
+              Import manifest
+            </Button>
+          </div>
         )}
       </CardContent>
+
+      {canManage && (
+        <ImportApiScopeManifestDialog
+          api_server_id={api_server_id}
+          open={importDialogOpen}
+          onOpenChange={setImportDialogOpen}
+        />
+      )}
 
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="sm:max-w-[480px]">

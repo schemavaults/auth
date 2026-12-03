@@ -56,7 +56,9 @@ import type {
 import type {
   AppConsentStatus,
   ConnectedApp,
+  ApiScopeManifestInput,
   ApiServerScope,
+  ApiServerScopeSyncResult,
   AppApiScopePolicy,
   ServiceAccountOrganizationMembershipRole,
   CreateApiServerScopeRequest,
@@ -561,6 +563,22 @@ export interface ISchemaVaultsAuthClient {
     api_server_id: ApiServerId,
     api_server_scope_id: string,
   ) => Promise<void>;
+
+  /**
+   * @name syncApiServerScopes
+   * @description Import a scope manifest (the contents of an
+   * `api-scopes.json` file) into an API server: creates the scopes it adds
+   * and updates the changed ones, never deleting any (`not_in_manifest`
+   * lists those it leaves out). `dry_run` previews the import without
+   * writing. Its `$schema` may name any auth server deployment's manifest
+   * JSON Schema. Requires management access to the API server; imports
+   * (not previews) are restricted to the auth server's own app.
+   */
+  syncApiServerScopes: (
+    api_server_id: ApiServerId,
+    manifest: ApiScopeManifestInput,
+    options?: { dry_run?: boolean },
+  ) => Promise<ApiServerScopeSyncResult>;
 
   /**
    * @name getAppApiScopePolicy

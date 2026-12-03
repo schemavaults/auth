@@ -7,8 +7,12 @@ import {
   schemaVaultsApiServerDomainRefSchema,
 } from "@schemavaults/app-definitions";
 import {
+  API_SERVER_SCOPES_JSON_SCHEMA_PATH,
+  MAX_API_SCOPES_PER_API_SERVER,
+  apiScopeManifestSchema,
   apiServerScopeSchema,
   createApiServerScopeRequestSchema,
+  syncApiServerScopesResponseSchema,
   updateApiServerScopeRequestSchema,
 } from "@schemavaults/auth-common";
 
@@ -147,6 +151,39 @@ export const UpdateApiServerScopeRequest = withOpenApi(
       "The description and/or `allow_dynamic_clients` (at least one). The scope value is immutable (define a new scope and delete the old one to rename). Unknown keys are rejected.",
   },
 );
+
+/**
+ * A scope manifest (an `api-scopes.json` file) as the console accepts it:
+ * the resource-server sync body, with `$schema` checked loosely.
+ */
+export const ApiScopeManifest = withOpenApi(apiScopeManifestSchema, "ApiScopeManifest", {
+  description: `The contents of an \`api-scopes.json\` scope manifest: every scope the API server should define (at most ${MAX_API_SCOPES_PER_API_SERVER}, no value repeated), each a \`scope\` (one RFC 6749 scope-token that is not an OpenID Connect scope name), a \`description\` (1 to 256 characters) and an optional \`allow_dynamic_clients\` (omitted: keep the current value; new scopes default to true). \`$schema\` is optional; when present it must name an auth server's \`${API_SERVER_SCOPES_JSON_SCHEMA_PATH}\` on any host (manifests written for another deployment are accepted as they are) or a local copy named \`api-server-scopes.json\`. Unknown keys are rejected.`,
+  example: {
+    $schema: `https://auth.example.com${API_SERVER_SCOPES_JSON_SCHEMA_PATH}`,
+    scopes: [
+      { scope: "notes:read", description: "Read your notes." },
+      { scope: "notes:write", description: "Create, edit and delete your notes.", allow_dynamic_clients: false },
+    ],
+  },
+});
+
+/** What a scope sync did (or, for a dry run, would do). */
+export const SyncApiServerScopesResponse = withOpenApi(
+  syncApiServerScopesResponseSchema,
+  "SyncApiServerScopesResponse",
+  {
+    description:
+      "What the sync did (or, for a dry run, would do): `created` and `updated` scopes (`previous` holds the earlier values of the fields that changed), the values of the listed scopes that were `unchanged`, and the scopes the API server defines that the list leaves out (`not_in_manifest`), which are kept.",
+  },
+);
+
+/** `?dry_run=` of the scope sync endpoints. */
+export const scopeSyncDryRunQuery = z.object({
+  dry_run: z.enum(["true", "false"]).optional().openapi({
+    description: "`true` reports what the sync would do without writing anything",
+    example: "true",
+  }),
+});
 
 /** `JwksAccessKeyStatusQueryResponse` from `@/lib/auth-db/jwks-access-keys`: key metadata without the key itself. */
 export const JwksAccessKeyStatus = z
