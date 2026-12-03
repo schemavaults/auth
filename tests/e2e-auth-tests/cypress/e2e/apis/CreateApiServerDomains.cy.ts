@@ -103,14 +103,18 @@ describe("Create API server dialog: domains", () => {
           cy.get(`#${DIALOG_CONTENT_ID}`).should("not.exist");
 
           // The API server's page lists the domains with an Unverified badge.
+          // The domains card sits below the fold of the page's scroll
+          // container, so scroll each element into view before asserting
+          // (as ApiServerDomainVerification.cy.ts does).
           cy.visit(`/apis/${api_server_id}`);
           cy.wait_for_page_hydration();
+          expect(response.domains ?? [], "registered domains").to.have.length(2);
           for (const domain of response.domains ?? []) {
-            cy.get(`[data-testid="api-server-domain-unverified-${domain.api_server_domain_ref_id}"]`).should(
-              "be.visible",
-            );
+            cy.get(`[data-testid="api-server-domain-unverified-${domain.api_server_domain_ref_id}"]`)
+              .scrollIntoView()
+              .should("be.visible");
           }
-          cy.get(`[data-testid="api-server-domains-verification-notice"]`).should("be.visible");
+          cy.get(`[data-testid="api-server-domains-verification-notice"]`).scrollIntoView().should("be.visible");
 
           cy.request({ method: "DELETE", url: `/api/apis/${api_server_id}` }).its("status").should("eq", 200);
         },
