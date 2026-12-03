@@ -163,3 +163,4 @@ export { getAuthServerUrl } from "@schemavaults/app-definitions";
 export { default as getSchemaVaultsAuthServerUrl } from "./env/get-schemavaults-auth-server-url";
 
 export { loadJwksAccessPrivateKey } from "@/env/loadJwksAccessPrivateKey";
+export type { LoadJwksAccessPrivateKeyOptions } from "@/env/loadJwksAccessPrivateKey";

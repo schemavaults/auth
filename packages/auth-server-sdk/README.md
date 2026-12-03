@@ -328,6 +328,11 @@ would loop through the login flow):
 Outages (5xx, 408, 429, network errors) are not misconfigurations: the request is still
 treated as unauthenticated. The cause is logged on the server.
 
+To see why `SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY` does not load, call
+`loadJwksAccessPrivateKey(process.env, { debug: true })` locally: it logs how it parsed the
+key, including the decoded private key itself. Nothing else turns that logging on (not
+`NODE_ENV`, nor the `debug` option of route guards or key managers).
+
 ## Introspecting access tokens (RFC 7662)
 
 Local verification (route guards, `decodeJWTsWithKeyManager`) proves a token is
