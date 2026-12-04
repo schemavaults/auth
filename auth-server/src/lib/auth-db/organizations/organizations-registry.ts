@@ -30,6 +30,11 @@ import countUserRealMemberships from "./count-user-real-memberships";
 import { hasUserExceededMaximumOrgMemberships } from "./has-user-exceeded-maximum-org-memberships";
 import { listAllOrganizations } from './list-all-organizations';
 import { ADMIN_VIRTUAL_MEMBERSHIP_ID_PREFIX, listUserOrganizationMemberships } from './list-user-organization-memberships';
+import {
+  LastOrganizationOwnerError,
+  OrganizationMembershipNotFoundError,
+  updateOrganizationMemberRole,
+} from "./update-organization-member-role";
 
 export class OrganizationsRegistry
   implements IOrganizationsRegistry
@@ -336,19 +341,6 @@ export class OrganizationsRegistry
       );
     }
 
-    // Prevent demoting the last owner
-    if (new_role !== "owner") {
-      const currentMembers = await this.listOrganizationMembers(organization_id);
-      const ownerCount = currentMembers.filter(m => m.role === "owner").length;
-      const isCurrentlyOwner = currentMembers.some(m => m.uid === uid && m.role === "owner");
-
-      if (isCurrentlyOwner && ownerCount <= 1) {
-        throw new Error(
-          "Cannot demote the last owner of an organization!",
-        );
-      }
-    }
-
     if (this.debug) {
       console.log(
         `[OrganizationsRegistry] updateMemberRole(org_id = '${org_id}', uid = '${uid}', new_role = '${new_role}')`,
@@ -356,22 +348,15 @@ export class OrganizationsRegistry
     }
 
     try {
-      const updateQuery = this.db
-        .updateTable("organization_membership_roles")
-        .set({ role: new_role })
-        .where("organization_id", "=", organization_id)
-        .where("uid", "=", uid);
-
-      const result = await updateQuery.executeTakeFirst();
-
-      if (!result || result.numUpdatedRows === BigInt(0)) {
-        throw new Error(
-          `No membership found for user '${uid}' in organization '${organization_id}'`,
-        );
-      }
+      // Refuses to demote the last owner, atomically with the write.
+      await updateOrganizationMemberRole(this.db, organization_id, uid, new_role);
     } catch (e: unknown) {
-      // Let the handler distinguish "not a member" (404) from a failed write.
-      if (e instanceof Error && e.message.includes("No membership found")) {
+      // Let the handler tell "last owner" (400) and "not a member" (404)
+      // from a failed write.
+      if (
+        e instanceof LastOrganizationOwnerError ||
+        e instanceof OrganizationMembershipNotFoundError
+      ) {
         throw e;
       }
       console.error(
@@ -380,6 +365,7 @@ export class OrganizationsRegistry
       );
       throw new Error(
         `Failed to update user membership role to '${new_role}' for user '${uid}' in organization '${organization_id}'!`,
+        { cause: e },
       );
     }
   }
