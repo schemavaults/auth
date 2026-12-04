@@ -42,6 +42,11 @@ export type {
   AssignOrganizationMembershipParams,
   AssignOrganizationMembershipResult,
 } from './assign-organization-membership';
+export {
+  updateOrganizationMemberRole,
+  LastOrganizationOwnerError,
+  OrganizationMembershipNotFoundError,
+} from './update-organization-member-role';
 export { countUserRealMemberships } from './count-user-real-memberships';
 export { hasUserExceededMaximumOrgMemberships } from './has-user-exceeded-maximum-org-memberships';
 export { listAllOrganizations } from './list-all-organizations';
