@@ -243,12 +243,14 @@ export class UserRegistry {
   }
 
   /**
-   * Atomically validates a password reset token, marks it consumed, and
-   * writes the new password — all inside a single database transaction.
-   * Returns `{ uid }` on success, or `null` for every reject case (token
-   * not found, expired, already consumed, lost-race). The single-use
-   * guarantee is enforced by a conditional `WHERE used_at IS NULL`
-   * UPDATE; concurrent racers do not both succeed.
+   * Atomically validates a password reset token, consumes it together with
+   * every other unused reset token of the user, and writes the new password
+   * — all inside a single database transaction. Returns
+   * `{ uid, tokens_valid_after }` on success, or `null` for every reject case
+   * (token not found, expired, already consumed, lost-race). The single-use
+   * guarantee is enforced by a conditional `WHERE used_at IS NULL` UPDATE;
+   * concurrent racers do not both succeed, and once one link is used every
+   * other link sent to the user is dead.
    */
   public async validateAndConsumePasswordResetToken(
     rawToken: string,
