@@ -20,6 +20,9 @@ import { isHardcodedApiServerId } from "@schemavaults/app-definitions";
 import { JwksAccessKeysRegistry, type JwksAccessKeyStatusQueryResponse } from "@/lib/auth-db/jwks-access-keys";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next/types";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/apis/[api_server_id]/jwks-access-keys");
 
 export default async function JwksAccessKeysPage(
   pageParams: PageProps<"/apis/[api_server_id]/jwks-access-keys">

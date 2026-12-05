@@ -11,6 +11,9 @@ import type { ServerRuntime } from "next";
 import { formatOidcSubClaim, type UserData } from "@schemavaults/auth-common";
 import getAuthServerAppId from "@/lib/config/auth-server-app-id";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/users");
 
 function userDocumentToUserData(doc: UserDocument): UserData {
   return {

@@ -12,6 +12,9 @@ import type { ServerRuntime } from "next";
 import type { ErrorRow } from "@/lib/auth-db/errors";
 import { z } from "zod";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/errors/[error_id]");
 
 const errorIdSchema = z.guid();
 

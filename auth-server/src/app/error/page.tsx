@@ -9,6 +9,9 @@ import type { ReactElement } from "react";
 import ErrorPageView from "./error_page_view";
 import { connection } from "next/server";
 import { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/error");
 
 export default async function ErrorPageComponent(input: {
   params?: Promise<unknown>;

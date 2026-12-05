@@ -19,6 +19,9 @@ import reportServerException from "@/lib/reportServerException";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/orgs/[organization_id]/audit-log");
 
 async function OrganizationAuditLogPageServerComponent(
   { user, dbh }: IProtectedAuthenticatedServerComponentPageProps,

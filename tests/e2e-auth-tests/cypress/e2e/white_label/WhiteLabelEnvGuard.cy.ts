@@ -50,10 +50,10 @@ describe("White-label environment wiring", () => {
 
   it("the auth server itself received the white-label env (not just the test runner)", () => {
     // The <title> is resolved server-side per request from
-    // SCHEMAVAULTS_AUTH_SERVER_FRIENDLY_NAME by the root layout's
-    // generateMetadata(), so this proves the auth-server container got the
+    // SCHEMAVAULTS_AUTH_SERVER_FRIENDLY_NAME by the page's generateMetadata()
+    // (pageTitleMetadata), so this proves the auth-server container got the
     // custom branding env too.
     cy.visit("/auth/login");
-    cy.title().should("eq", FRIENDLY_NAME);
+    cy.title().should("eq", `Sign in | ${FRIENDLY_NAME}`);
   });
 });

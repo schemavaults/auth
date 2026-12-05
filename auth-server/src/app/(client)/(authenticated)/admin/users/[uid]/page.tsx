@@ -25,6 +25,9 @@ import type {
   AdminUserAssignableOrganization,
   AdminUserOrganizationMembershipRow,
 } from "./admin_user_organizations_card";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/users/[uid]");
 
 const uidSchema = z.guid();
 

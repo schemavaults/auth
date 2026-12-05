@@ -23,6 +23,9 @@ import type {
   ServerTracesSnapshot,
 } from "@/components/ServerTracesDashboard";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/traces");
 
 async function PreloadedAdminTracesPage(
   { user, dbh }: IProtectedAdminServerComponentPageProps,

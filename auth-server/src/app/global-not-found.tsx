@@ -9,6 +9,7 @@ import "@schemavaults/theme/globals.css";
 import { inter } from "./fonts/Inter";
 import { GlobalNotFoundPage } from "@/components/NotFoundPage";
 import getAuthServerFriendlyName from "@/lib/config/auth-server-friendly-name";
+import { formatPageTitle } from "@/lib/page-metadata/format-page-title";
 import getAuthServerThemeColors from "@/lib/config/auth-server-theme-colors";
 import type { AuthServerThemeColors } from "@/lib/config/default-auth-server-theme-colors";
 
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const friendly_name: string = getAuthServerFriendlyName();
   return {
-    title: `Page Not Found - ${friendly_name}`,
+    title: formatPageTitle("Page Not Found", friendly_name),
     description: "The page you are looking for does not exist.",
   };
 }

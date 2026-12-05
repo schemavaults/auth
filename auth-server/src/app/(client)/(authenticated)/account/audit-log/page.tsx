@@ -11,6 +11,9 @@ import loadFirstAuditLogPage from "@/lib/audit-log/load-audit-log-page";
 import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/account/audit-log");
 
 async function AccountAuditLogPageServerComponent(
   { user, dbh }: IProtectedAuthenticatedServerComponentPageProps,

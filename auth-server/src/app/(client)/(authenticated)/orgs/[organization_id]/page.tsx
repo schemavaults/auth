@@ -35,6 +35,9 @@ import { connection } from "next/server";
 import { getHardcodedOrgs } from "@schemavaults/auth-common";
 import loadOrganizationMfaRequirementView from "@/lib/organization-mfa-requirements/load-organization-mfa-requirement";
 import type { OrganizationMfaRequirementView } from "@/lib/organization-mfa-requirements/types";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/orgs/[organization_id]");
 
 function memberToTableData(
   member: OrganizationMemberWithUserData,

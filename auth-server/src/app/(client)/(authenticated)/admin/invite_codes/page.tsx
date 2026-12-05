@@ -10,6 +10,9 @@ import { UserRegistry } from "@/lib/auth-db/users/user-registry";
 import type { InviteCodeRecord } from "@schemavaults/auth-common";
 import type { ServerRuntime } from "next";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/invite_codes");
 
 async function PreloadedInviteCodesPage({
   user,

@@ -18,6 +18,9 @@ import { appIdSchema, type SchemaVaultsApp } from "@schemavaults/app-definitions
 import redirectWithError from "@/lib/redirect-with-error";
 import reportServerException from "@/lib/reportServerException";
 import toPartialAppInfo, { type PartialAppInfo } from "@/lib/PartialAppInfo";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/auth/mfa");
 
 function readString(
   searchParams: { [key: string]: string | string[] | undefined },

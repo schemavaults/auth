@@ -35,6 +35,7 @@ Also:
 - **Redirects** (`redirects()` in `next.config.ts`): never list a redirect source. Disallow it when it leads into the dashboard, as `/org/` does for the legacy `/org/*` → `/orgs/*` redirect.
 - **Route handlers outside `/api`** (`/branding/*`, `/json-schema/*`, and the `/favicon.ico` and `/.well-known/*` rewrites) are files, not pages: leave them crawlable and unlisted. `/branding/` in particular must stay crawlable, because link-preview bots such as Twitterbot obey robots.txt and fetch the opengraph image from there.
 - **`/api/` is already disallowed.**
+- **Every page also needs a tab title:** add its route to `PAGE_TITLES` (`auth-server/src/lib/page-metadata/page-titles.ts`) and `export const generateMetadata = pageTitleMetadata("<route>");` to its `page.tsx`. The title is a fixed string; never build it from params, search params or the database (see the comment in `page-titles.ts`). `page-titles.test.ts` fails for a page without one.
 
 ## How the prefixes match (RFC 9309)
 

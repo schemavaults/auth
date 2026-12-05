@@ -14,6 +14,9 @@ import {
 import type { PreloadedApiServersTableDataWithDomainRefs } from "@schemavaults/auth-ui";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/apis");
 
 async function AdminApisPageServerComponent({ dbh, user }: IProtectedAdminServerComponentPageProps): Promise<ReactElement> {
   if (!user.admin) {

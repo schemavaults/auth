@@ -14,6 +14,9 @@ import { withServerTrace } from "@/lib/withServerTrace";
 import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/apps");
 
 /**
  * `/apps`: every client application the current user can reach by

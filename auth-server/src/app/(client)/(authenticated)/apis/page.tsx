@@ -16,6 +16,9 @@ import { withServerTrace } from "@/lib/withServerTrace";
 import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/apis");
 
 /**
  * `/apis`: every API server the current user can reach by ownership —
