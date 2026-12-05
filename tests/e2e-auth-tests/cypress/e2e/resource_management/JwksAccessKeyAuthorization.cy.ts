@@ -78,6 +78,12 @@ function setup_org_with_api_and_member(): Cypress.Chainable<OrgApiContext> {
                       if (!createdInvitee) {
                         throw new Error("Failed to create invitee user");
                       }
+                      // Inviting by e-mail, and accepting, need a verified address.
+                      cy.verify_email_via_request(invitee_credentials.email).then(
+                        (verified: boolean) => {
+                          expect(verified, "invitee email verified").to.be.true;
+                        },
+                      );
                       cy.logout();
 
                       // Back in as superuser, send + auto-accept invite.

@@ -92,6 +92,11 @@ function registerAndStaySignedIn(): Cypress.Chainable<User> {
       .create_and_login_as_regular_user_via_request(credentials)
       .then((ok: boolean) => {
         expect(ok, "registration").to.be.true;
+        // Joining an organization (accepting an invitation, or being added
+        // or invited by e-mail address) needs a verified address.
+        cy.verify_email_via_request(credentials.email).then((verified: boolean) => {
+          expect(verified, "email verified").to.be.true;
+        });
         return currentUid();
       })
       .then((uid: string) => cy.wrap<User>({ ...credentials, uid }, { log: false })),

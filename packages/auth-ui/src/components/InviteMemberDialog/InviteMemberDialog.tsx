@@ -139,7 +139,7 @@ export function InviteMemberDialog({
       : "00000000-0000-0000-0000-000000000000";
   const inputDescription =
     currentInputMode === "email"
-      ? "Enter the email address of the user to invite."
+      ? "Enter the verified email address of the user to invite."
       : "Enter the UUID of the user to invite.";
 
   return (
@@ -173,7 +173,7 @@ export function InviteMemberDialog({
               <DialogTitle>Invite a member</DialogTitle>
               <DialogDescription>
                 Invite a user to join this organization by email address or user
-                ID.
+                ID. They can accept once they have verified their email address.
               </DialogDescription>
             </DialogHeader>
 

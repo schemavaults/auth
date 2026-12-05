@@ -91,6 +91,12 @@ describe("Removing a domain from an API server (/apis/:api_server_id)", () => {
         (memberCreated: boolean) => {
           expect(memberCreated, "member user creation should succeed").to.be
             .true;
+          // Inviting by e-mail, and accepting, need a verified address.
+          cy.verify_email_via_request(memberCredentials.email).then(
+            (verified: boolean) => {
+              expect(verified, "member email verified").to.be.true;
+            },
+          );
         },
       );
       cy.logout();

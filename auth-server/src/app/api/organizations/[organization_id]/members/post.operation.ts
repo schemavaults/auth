@@ -57,7 +57,7 @@ export const assignOrganizationMember = defineOperation({
   path: MEMBERS_ROUTE,
   summary: "Add a member directly (administrators)",
   description:
-    "Makes an existing user (looked up by e-mail address or user id, the caller included) a member of the organization immediately, without an invitation to accept. Platform administrators only: organization owners invite members with `POST /api/organizations/{organization_id}/invitations`. Any pending invitation of the user to the organization is revoked. Refused for system organizations, service accounts (an organization-owned app's service account joins its organization through `PUT /api/apps/{app_id}/service-account/organization-membership` instead), users that already are members, users at the membership limit, and users without a verified MFA factor while the organization requires multi-factor authentication (`error: mfa_required`).",
+    "Makes an existing user (looked up by e-mail address or user id, the caller included) a member of the organization immediately, without an invitation to accept. Platform administrators only: organization owners invite members with `POST /api/organizations/{organization_id}/invitations`. Any pending invitation of the user to the organization is revoked. Refused for system organizations, service accounts (an organization-owned app's service account joins its organization through `PUT /api/apps/{app_id}/service-account/organization-membership` instead), users looked up by an e-mail address they have not verified (`error: email_not_verified`: anyone can register an address they do not own; add such a user by user id once you know the account is theirs), users that already are members, users at the membership limit, and users without a verified MFA factor while the organization requires multi-factor authentication (`error: mfa_required`).",
   tags: [API_TAGS.organizations],
   auth: requireAuth({
     schemes: sessionSchemes,
@@ -91,7 +91,7 @@ export const assignOrganizationMember = defineOperation({
     404: { description: "No such organization, or no user matches the identifier", schema: ErrorResponse },
     409: {
       description:
-        "The user already is a member, reached the organization membership limit, or has no MFA while the organization requires it (`error: mfa_required`)",
+        "The user was looked up by an e-mail address they have not verified (`error: email_not_verified`), already is a member, reached the organization membership limit, or has no MFA while the organization requires it (`error: mfa_required`)",
       schema: ErrorResponse,
     },
     500: { description: "Failed to add the member", schema: ErrorResponse },
@@ -142,6 +142,18 @@ export const assignOrganizationMember = defineOperation({
       });
     }
     const assignee_uid: string = assignee.uid;
+
+    // An unverified address does not say whose account it is (anyone can
+    // register one they do not own), so it cannot pick the account to add.
+    // A user id names the account itself: administrators can still add an
+    // unverified user once they know the account is theirs.
+    if (input_mode === "email" && assignee.email_verified !== true) {
+      return ctx.json(409, {
+        success: false,
+        error: "email_not_verified",
+        message: `The account registered as ${assignee.email} has not verified that e-mail address, so it may not belong to the person who owns it. Ask them to verify it, or add the account by user id if you know it is theirs.`,
+      });
+    }
 
     try {
       if (await wouldJoiningViolateOrganizationMfaRequirement(db, organization_id, assignee_uid)) {
