@@ -11,6 +11,9 @@ import { listConnectedAppsForUser } from "@/lib/auth-db/api-scope-consents";
 import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/account/connected-apps");
 
 async function AuthServerConnectedAppsPageServerComponent(
   { user, dbh }: IProtectedAuthenticatedServerComponentPageProps,

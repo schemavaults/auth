@@ -1,33 +1,16 @@
-"use client";
+import "server-only";
+import type { ReactElement } from "react";
+import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+import CloseWindowPageView from "./CloseWindowPageView";
 
-import { Separator } from "@schemavaults/ui";
-import { Wordmark } from "@/components/Wordmark";
-import { useEffect, type ReactElement } from "react";
+export const generateMetadata = pageTitleMetadata("/close_window");
 
-function CloseWindowNowPage(): ReactElement {
-  useEffect(() => {
-    setTimeout(() => {
-      try {
-        window.close();
-      } catch (e: unknown) {
-        console.warn("Error automatically closing window: ", e);
-      }
-    }, 5000);
-  }, []);
-
-  return (
-    <div className="flex flex-col w-full min-h-screen items-center justify-center">
-      <main className="flex flex-col items-center justify-center p-0 sm:p-2 md:p-4 gap-2 md:gap-4 lg:gap-6">
-        <Wordmark />
-        <Separator />
-        <p className="font-bold">CLI operation successful.</p>
-        <p>
-          You may now close this window. (Or it will close automatically in a
-          few seconds...)
-        </p>
-      </main>
-    </div>
-  );
+// Where a sign-in handed off to a CLI or native app ends: the view tells the
+// user it worked and closes the window. A server page so it can export
+// generateMetadata (a "use client" page cannot).
+export default function CloseWindowPage(): ReactElement {
+  return <CloseWindowPageView />;
 }
 
-export default CloseWindowNowPage;
+export const runtime: ServerRuntime = "nodejs";

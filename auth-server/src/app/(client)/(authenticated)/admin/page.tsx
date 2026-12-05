@@ -5,6 +5,9 @@ import AdminPageView from "./admin_page_view";
 import { withAdminServerComponentRouteGuard } from "@/lib/withAdminRouteGuard";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin");
 
 async function AuthServerAdminDashboardPageServerComponent(): Promise<ReactElement> {
   return <AdminPageView />;

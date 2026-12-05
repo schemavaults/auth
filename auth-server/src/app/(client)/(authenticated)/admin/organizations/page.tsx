@@ -17,6 +17,9 @@ import type {
   OrganizationMembershipRoleDetails,
 } from "@schemavaults/auth-common";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/organizations");
 
 async function PreloadedOrganizationsPage({
   user,

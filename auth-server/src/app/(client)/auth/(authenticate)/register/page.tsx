@@ -29,6 +29,9 @@ import toPartialAppInfo from "@/lib/PartialAppInfo";
 import { connection } from "next/server";
 import isRedirectUriRegisteredForClientApp from "@/lib/oauth2/validate-redirect-uri";
 import resolveNextHref from "@/lib/next-href";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/auth/register");
 
 export default async function RegisterPage(props: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;

@@ -25,6 +25,9 @@ import reportServerException from "@/lib/reportServerException";
 import shouldEnableDebug from "@/lib/should-enable-debug";
 import toPartialAppInfo from "@/lib/PartialAppInfo";
 import EmailVerificationRequiredView from "./EmailVerificationRequiredView";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/auth/verify-email/required");
 
 /**
  * `/auth/verify-email/required?app_id=…&code_challenge=…&…`

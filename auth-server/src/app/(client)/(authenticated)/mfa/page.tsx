@@ -8,6 +8,9 @@ import {
 } from "@/lib/withAuthenticatedRouteGuard";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/mfa");
 
 async function AuthServerMfaDashboardPageServerComponent(
   { user }: IProtectedAuthenticatedServerComponentPageProps,
