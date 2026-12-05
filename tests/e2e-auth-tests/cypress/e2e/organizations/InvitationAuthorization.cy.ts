@@ -47,6 +47,10 @@ describe("Invitation Authorization", () => {
               if (!createdInvitee) {
                 throw new Error("Failed to create invitee user");
               }
+              // Inviting by e-mail, and accepting, need a verified address.
+              cy.verify_email_via_request(inviteeCredentials.email).then((verified: boolean) => {
+                expect(verified, "invitee email verified").to.be.true;
+              });
               cy.logout();
 
               // 2. Create the attacker account (regular user, not in the org).

@@ -12,8 +12,9 @@ export interface EmailVerificationBannerProps {
 /**
  * A nudge shown on every authenticated dashboard page while the signed-in
  * user's e-mail address is unverified: verification is what lets the auth
- * server hand them off to connected (third-party) applications, so the
- * banner says why it matters and offers to re-send the link. Renders
+ * server hand them off to connected (third-party) applications and lets
+ * them accept organization invitations, so the banner says why it matters
+ * and offers to re-send the link. Renders
  * nothing for verified users, service accounts, or before the user data is
  * available.
  *
@@ -75,7 +76,7 @@ export function EmailVerificationBanner({
         <p className="break-words">
           <strong>Your email address isn&apos;t verified yet.</strong> Verify{" "}
           <span className="break-all">{email}</span> to sign in to connected
-          applications with this account.
+          applications with this account and to join organizations.
         </p>
       </div>
       <Button

@@ -5,6 +5,8 @@ import type { OrganizationInvitationDefinition, OrganizationInvitationStatus } f
 
 export interface OrganizationInvitationWithUserData extends OrganizationInvitationDefinition {
   invitee_email: string;
+  /** Whether the invitee verified their e-mail address: they cannot accept until they do. */
+  invitee_email_verified: boolean;
   inviter_email: string;
 }
 
@@ -40,6 +42,7 @@ export async function listOrganizationInvitations(
         "organization_invitations.expires_at",
         "organization_invitations.responded_at",
         "invitee.email as invitee_email",
+        "invitee.email_verified as invitee_email_verified",
         "inviter.email as inviter_email",
       ])
       .orderBy("organization_invitations.created_at", "desc");
@@ -70,6 +73,7 @@ export async function listOrganizationInvitations(
           : Number.parseInt(row.responded_at as string)
         : null,
       invitee_email: row.invitee_email,
+      invitee_email_verified: row.invitee_email_verified === true,
       inviter_email: row.inviter_email,
     }));
 

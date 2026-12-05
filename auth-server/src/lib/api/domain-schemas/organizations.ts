@@ -36,6 +36,10 @@ export const OrganizationInvitation = withOpenApi(organizationInvitationSchema, 
 export const OrganizationInvitationListEntry = organizationInvitationSchema
   .extend({
     invitee_email: z.email().openapi({ description: "E-mail address of the invited user" }),
+    invitee_email_verified: z.boolean().openapi({
+      description:
+        "Whether the invited user verified their e-mail address. An invitee whose address is unverified cannot accept the invitation until they verify it.",
+    }),
     inviter_email: z.email().openapi({ description: "E-mail address of the inviting user" }),
   })
   .openapi("OrganizationInvitationListEntry");

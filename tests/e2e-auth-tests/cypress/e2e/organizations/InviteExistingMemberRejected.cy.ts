@@ -71,6 +71,10 @@ describe("Cannot invite user who is already a member", () => {
             if (!createdMember) {
               throw new Error("Failed to create prospective member user");
             }
+            // Inviting by e-mail, and accepting, need a verified address.
+            cy.verify_email_via_request(memberCredentials.email).then((verified: boolean) => {
+              expect(verified, "member email verified").to.be.true;
+            });
             cy.logout();
 
             // 2. Login as the superuser (acts as the org owner). Superuser

@@ -56,6 +56,12 @@ export interface OrganizationInvitationWithUserData {
   inviter_email: string;
   invitee_uid: string;
   invitee_email: string;
+  /**
+   * Whether the invitee verified their e-mail address. An invitee whose
+   * address is unverified cannot accept the invitation until they verify it
+   * (absent from auth servers older than this field).
+   */
+  invitee_email_verified?: boolean;
   status: OrganizationInvitationStatus;
   created_at: number;
   expires_at: number;

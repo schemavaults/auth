@@ -169,6 +169,10 @@ describe("User organizations page (/orgs)", () => {
             (inviteeRegistered: boolean) => {
               expect(inviteeRegistered, "invitee registration should succeed")
                 .to.be.true;
+              // Inviting by e-mail, and accepting, need a verified address.
+              cy.verify_email_via_request(invitee.email).then((verified: boolean) => {
+                expect(verified, "invitee email verified").to.be.true;
+              });
               cy.logout();
               cy.create_and_login_as_superuser_via_request().then(
                 (adminLoggedIn: boolean) => {
