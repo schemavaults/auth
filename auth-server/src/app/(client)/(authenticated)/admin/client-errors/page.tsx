@@ -21,6 +21,9 @@ import {
 } from "@/lib/client-errors/intake-policy";
 import { RedisCache } from "@/lib/redis";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/client-errors");
 
 async function PreloadedAdminClientErrorsPage(
   { user, dbh }: IProtectedAdminServerComponentPageProps,

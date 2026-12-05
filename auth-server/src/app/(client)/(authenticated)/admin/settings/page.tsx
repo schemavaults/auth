@@ -12,6 +12,9 @@ import type { ServerSettingRecord } from "@/lib/auth-db/server-settings";
 import { BrandingAssetsRegistry } from "@/lib/auth-db/branding";
 import type { BrandingAssetMetadataRecord } from "@/lib/auth-db/branding";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/admin/settings");
 
 async function PreloadedAdminSettingsPage({
   user,

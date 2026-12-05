@@ -13,6 +13,9 @@ import {
   type IProtectedAuthenticatedServerComponentPageProps,
   withAuthenticatedServerComponentRouteGuard,
 } from "@/lib/withAuthenticatedRouteGuard";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/device");
 
 /**
  * `/device`: the device authorization grant's verification page (RFC 8628

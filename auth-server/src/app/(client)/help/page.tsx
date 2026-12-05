@@ -7,6 +7,9 @@ import inviteCodesRequired from "@/lib/config/invite-codes-required";
 import redirectWithError from "@/lib/redirect-with-error";
 import reportServerException from "@/lib/reportServerException";
 import HelpPageView from "./HelpPageView";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/help");
 
 export default async function HelpPage(): Promise<ReactElement> {
   await connection();

@@ -16,6 +16,9 @@ import { summarizeServiceAccountOrganizationMembership } from "@/lib/ownership/s
 import { getAppDeviceAuthorizationPolicy } from "@/lib/auth-db/device-authorizations";
 import type { ServerRuntime } from "next/types";
 import { connection } from "next/server";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/apps/[client_app_id]");
 
 export default async function AppDetailPage(
   pageParams: PageProps<"/apps/[client_app_id]">

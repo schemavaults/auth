@@ -1,0 +1,33 @@
+"use client";
+
+import { Separator } from "@schemavaults/ui";
+import { Wordmark } from "@/components/Wordmark";
+import { useEffect, type ReactElement } from "react";
+
+function CloseWindowPageView(): ReactElement {
+  useEffect(() => {
+    setTimeout(() => {
+      try {
+        window.close();
+      } catch (e: unknown) {
+        console.warn("Error automatically closing window: ", e);
+      }
+    }, 5000);
+  }, []);
+
+  return (
+    <div className="flex flex-col w-full min-h-screen items-center justify-center">
+      <main className="flex flex-col items-center justify-center p-0 sm:p-2 md:p-4 gap-2 md:gap-4 lg:gap-6">
+        <Wordmark />
+        <Separator />
+        <p className="font-bold">CLI operation successful.</p>
+        <p>
+          You may now close this window. (Or it will close automatically in a
+          few seconds...)
+        </p>
+      </main>
+    </div>
+  );
+}
+
+export default CloseWindowPageView;

@@ -40,7 +40,7 @@ describe("White-label branding (env-driven)", () => {
   it("renders the friendly name in the login page title and sign-in card", () => {
     cy.visit("/auth/login");
     cy.wait_for_page_hydration();
-    cy.title().should("eq", FRIENDLY_NAME);
+    cy.title().should("eq", `Sign in | ${FRIENDLY_NAME}`);
     cy.contains("Sign in to").should("be.visible");
     cy.contains(FRIENDLY_NAME).should("be.visible");
   });

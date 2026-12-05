@@ -16,6 +16,9 @@ import type { ApiServerScope } from "@schemavaults/auth-common";
 import { accessLevelSatisfies, getUserAccessLevelForResource, type OwnedResourceAccessLevel } from "@/lib/ownership/resource-access";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next/types";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/apis/[api_server_id]");
 
 export default async function ApiServerDetailPage(
   pageParams: PageProps<"/apis/[api_server_id]">

@@ -11,6 +11,9 @@ import redirectWithError from "@/lib/redirect-with-error";
 import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next/types";
+import { pageTitleMetadata } from "@/lib/page-metadata";
+
+export const generateMetadata = pageTitleMetadata("/orgs/new");
 
 async function CreateOrganizationPageServerComponent(
   { user, dbh, redis }: IProtectedAuthenticatedServerComponentPageProps
