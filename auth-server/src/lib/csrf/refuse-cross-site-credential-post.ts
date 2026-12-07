@@ -1,18 +1,8 @@
 import "server-only";
-import { getAuthServerUrl } from "@schemavaults/app-definitions";
 import type { AuthenticateResult } from "@schemavaults/auth-common";
 import { NextResponse } from "next/server";
+import { configuredAuthServerUrl } from "./configured-auth-server-url";
 import { evaluateCredentialPost, type CredentialPostVerdict } from "./cross-site-credential-post";
-
-function configuredAuthServerUrl(): string | null {
-  try {
-    return getAuthServerUrl();
-  } catch {
-    // A malformed SCHEMAVAULTS_AUTH_SERVER_URL fails loudly elsewhere; the
-    // request's own Host still identifies the auth server here.
-    return null;
-  }
-}
 
 /**
  * Login CSRF guard for handlers that sign the browser in from credentials in

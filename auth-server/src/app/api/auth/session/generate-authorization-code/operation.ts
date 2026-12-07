@@ -10,6 +10,7 @@ import { isPkceChallengeExpired } from "@schemavaults/auth-common/pkce/is_pkce_c
 import { requireAuth, z, withOpenApi } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import captureServerException from "@/lib/captureServerException";
+import { crossSiteSessionRequestRefusal } from "@/lib/csrf";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { ErrorResponse, sessionErrorResponses, ValidationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
@@ -87,11 +88,15 @@ export const generateAuthorizationCodeOperation = defineOperation({
   path: ROUTE,
   summary: "Issue an authorization code for the current session",
   description:
-    "Mints a PKCE authorization code for `client_app_id` on behalf of the signed-in user without re-entering credentials (the OAuth2 authorize bridge and the consent screen use it once the user has authorized the app). The code is bound to the code challenge, the `redirect_uri`, the granted scopes (with the API scopes of the API server named by `resource`) and the nonce exactly as a fresh login would bind them. Like a fresh login, a code for a third-party app is refused (403, `error_id: email_verification_required`) while the account's e-mail address is not verified and the `require_email_verification_for_third_party_apps` server setting is on.",
+    "Mints a PKCE authorization code for `client_app_id` on behalf of the signed-in user without re-entering credentials (the OAuth2 authorize bridge and the consent screen use it once the user has authorized the app). The code is bound to the code challenge, the `redirect_uri`, the granted scopes (with the API scopes of the API server named by `resource`) and the nonce exactly as a fresh login would bind them. Like a fresh login, a code for a third-party app is refused (403, `error_id: email_verification_required`) while the account's e-mail address is not verified and the `require_email_verification_for_third_party_apps` server setting is on. CSRF protection: the body must be labelled `application/json` (415), and browser requests from another origin (`Origin` / `Sec-Fetch-Site`), a sibling subdomain included, are refused (403 `cross_site_request`) before a code is minted, since the `SameSite` session cookie is sent from every subdomain of the site.",
   tags: [API_TAGS.authentication],
   auth: requireAuth({ schemes: sessionSchemes }),
   request: {
-    body: { schema: GenerateAuthorizationCodeRequest, lenientContentType: true },
+    body: {
+      schema: GenerateAuthorizationCodeRequest,
+      description:
+        "Must be labelled `application/json` (no `text/plain` fallback: an HTML form must not be able to send it).",
+    },
   },
   responses: {
     200: { description: "The authorization code", schema: GenerateAuthorizationCodeResponse },
@@ -103,12 +108,22 @@ export const generateAuthorizationCodeOperation = defineOperation({
     401: sessionErrorResponses[401],
     403: {
       description:
-        "The account is disabled, or the account's e-mail address must be verified before a code can be minted for this third-party app (`error_id: email_verification_required`)",
+        "The account is disabled, the account's e-mail address must be verified before a code can be minted for this third-party app (`error_id: email_verification_required`), or the request came from another origin (`error: cross_site_request`)",
       schema: z.union([ErrorResponse, AuthorizationCodeRefusal]),
+    },
+    415: {
+      description: "The body is not labelled `application/json` (CSRF protection)",
+      schema: ErrorResponse,
     },
     500: { description: "Failed to generate the authorization code", schema: ErrorResponse },
   },
   handler: async (ctx) => {
+    // CSRF: a page on another origin (a sibling subdomain too) must not be
+    // able to mint a code (or the implicit consent it records) with the
+    // user's session cookie.
+    const crossSite = crossSiteSessionRequestRefusal(ctx.request);
+    if (crossSite) return ctx.json(403, crossSite);
+
     const user = ctx.auth.user;
     const { dbh, environment } = ctx.context;
     const body = ctx.body;

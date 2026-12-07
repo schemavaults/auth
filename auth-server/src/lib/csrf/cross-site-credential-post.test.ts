@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { evaluateCredentialPost, isOwnOrigin, mediaTypeOf } from "./cross-site-credential-post";
+import { evaluateCredentialPost, mediaTypeOf } from "./cross-site-credential-post";
 
 const AUTH_HOST = "auth.example.com";
 const AUTH_ORIGIN = `https://${AUTH_HOST}`;
@@ -115,51 +115,5 @@ describe("evaluateCredentialPost", () => {
     );
     expect(verdict.allowed).toBe(false);
     if (!verdict.allowed) expect(verdict.status).toBe(415);
-  });
-});
-
-describe("isOwnOrigin", () => {
-  test("matches the Host header, ignoring the default port", () => {
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({ host: AUTH_HOST }), null)).toBe(true);
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({ host: `${AUTH_HOST}:443` }), null)).toBe(true);
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({ host: "AUTH.example.com" }), null)).toBe(true);
-  });
-
-  test("matches a non-default port only when the Host header carries it", () => {
-    expect(
-      isOwnOrigin("http://localhost:6767", headers({ host: "localhost:6767" }), null),
-    ).toBe(true);
-    expect(isOwnOrigin("http://localhost:6767", headers({ host: "localhost" }), null)).toBe(false);
-    expect(isOwnOrigin("http://localhost:3000", headers({ host: "localhost:6767" }), null)).toBe(
-      false,
-    );
-  });
-
-  test("matches IPv6 literals", () => {
-    expect(isOwnOrigin("http://[::1]:6767", headers({ host: "[::1]:6767" }), null)).toBe(true);
-  });
-
-  test("matches the first X-Forwarded-Host behind a reverse proxy", () => {
-    expect(
-      isOwnOrigin(
-        AUTH_ORIGIN,
-        headers({ host: "auth-server:3000", "x-forwarded-host": `${AUTH_HOST}, internal` }),
-        null,
-      ),
-    ).toBe(true);
-  });
-
-  test("matches the configured auth server URL when the proxy rewrites Host", () => {
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({ host: "auth-server:3000" }), `${AUTH_ORIGIN}/`)).toBe(
-      true,
-    );
-    expect(
-      isOwnOrigin(`http://${AUTH_HOST}`, headers({ host: "auth-server:3000" }), AUTH_ORIGIN),
-    ).toBe(false);
-  });
-
-  test("refuses everything when no host is known", () => {
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({}), null)).toBe(false);
-    expect(isOwnOrigin(AUTH_ORIGIN, headers({ host: "  " }), "not a url")).toBe(false);
   });
 });
