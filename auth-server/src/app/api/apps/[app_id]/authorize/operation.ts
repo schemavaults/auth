@@ -25,7 +25,6 @@ import { revokeTokensIssuedToClientApp } from "@/lib/auth-db/token-revocations";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import getAuthServerAppId from "@/lib/config/auth-server-app-id";
-import { crossSiteSessionRequestRefusal } from "@/lib/csrf";
 
 const ROUTE = "/api/apps/{app_id}/authorize";
 
@@ -90,11 +89,6 @@ export const authorizeApp = defineOperation({
     500: { description: "Failed to record the authorization", schema: ErrorResponse },
   },
   handler: async (ctx) => {
-    // CSRF: a page on another origin (a sibling subdomain too) must not be
-    // able to record the user's consent with their session cookie.
-    const crossSite = crossSiteSessionRequestRefusal(ctx.request);
-    if (crossSite) return ctx.json(403, crossSite);
-
     const user = ctx.auth.user;
     const { db, environment } = ctx.context;
     const { app_id } = ctx.params;

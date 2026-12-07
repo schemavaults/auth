@@ -10,7 +10,6 @@ import { isPkceChallengeExpired } from "@schemavaults/auth-common/pkce/is_pkce_c
 import { requireAuth, z, withOpenApi } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import captureServerException from "@/lib/captureServerException";
-import { crossSiteSessionRequestRefusal } from "@/lib/csrf";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { ErrorResponse, sessionErrorResponses, ValidationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
@@ -118,12 +117,6 @@ export const generateAuthorizationCodeOperation = defineOperation({
     500: { description: "Failed to generate the authorization code", schema: ErrorResponse },
   },
   handler: async (ctx) => {
-    // CSRF: a page on another origin (a sibling subdomain too) must not be
-    // able to mint a code (or the implicit consent it records) with the
-    // user's session cookie.
-    const crossSite = crossSiteSessionRequestRefusal(ctx.request);
-    if (crossSite) return ctx.json(403, crossSite);
-
     const user = ctx.auth.user;
     const { dbh, environment } = ctx.context;
     const body = ctx.body;

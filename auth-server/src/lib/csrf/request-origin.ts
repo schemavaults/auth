@@ -4,9 +4,9 @@
  *
  * - the login CSRF guard (`evaluateCredentialPost()`: login, register, MFA
  *   verify), which also requires an `application/json` body;
- * - the session CSRF guard (`crossSiteSessionRequestRefusal()`): endpoints
- *   that act on the signed-in user's session cookie to record a consent or
- *   mint an authorization code.
+ * - the session CSRF guard (`evaluateCookieCredential()`): the API's cookie
+ *   resolvers, which refuse a session cookie as the credential of a
+ *   state-changing request from another origin.
  *
  * `SameSite=Strict` session cookies do not stop these requests: browsers
  * treat every subdomain of the registrable domain (`*.schemavaults.com`) as
@@ -24,12 +24,15 @@
  * Pure (no Next.js or environment access) so it can be unit-tested.
  */
 
+/** The `error` code of the 403 refusing a cross-site request. */
+export const CROSS_SITE_REQUEST_ERROR = "cross_site_request";
+
 /** `Sec-Fetch-Site` values that mark a request as initiated by another origin. */
 const FOREIGN_FETCH_SITES: ReadonlySet<string> = new Set(["cross-site", "same-site"]);
 
 export type RequestOriginVerdict =
   | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: "cross_site_request" };
+  | { readonly allowed: false; readonly reason: typeof CROSS_SITE_REQUEST_ERROR };
 
 export interface EvaluateRequestOriginOptions {
   /**
@@ -100,12 +103,12 @@ export function evaluateRequestOrigin(
 ): RequestOriginVerdict {
   const fetchSite: string | undefined = headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (fetchSite !== undefined && FOREIGN_FETCH_SITES.has(fetchSite)) {
-    return { allowed: false, reason: "cross_site_request" };
+    return { allowed: false, reason: CROSS_SITE_REQUEST_ERROR };
   }
 
   const origin: string | null = headers.get("origin");
   if (origin !== null && !isOwnOrigin(origin, headers, options.authServerUrl)) {
-    return { allowed: false, reason: "cross_site_request" };
+    return { allowed: false, reason: CROSS_SITE_REQUEST_ERROR };
   }
 
   return { allowed: true };

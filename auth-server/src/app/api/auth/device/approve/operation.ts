@@ -14,7 +14,6 @@ import {
 import { API_TAGS } from "@/lib/api/tags";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import captureServerException from "@/lib/captureServerException";
-import { crossSiteSessionRequestRefusal } from "@/lib/csrf";
 import { approveDeviceAuthorization } from "@/lib/device-verification";
 import { EMAIL_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/email-verification/third-party-app-gate";
 import {
@@ -58,11 +57,6 @@ export const approveDeviceAuthorizationOperation = defineOperation({
     500: { description: "The request could not be approved", schema: ErrorResponse },
   },
   handler: async (ctx) => {
-    // CSRF: a page on another origin (a sibling subdomain too) must not be
-    // able to approve a device request with the user's session cookie.
-    const crossSite = crossSiteSessionRequestRefusal(ctx.request);
-    if (crossSite) return ctx.json(403, crossSite);
-
     const user = ctx.auth.user;
     const { dbh, redis, environment, debug } = ctx.context;
     try {

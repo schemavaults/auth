@@ -1,6 +1,5 @@
 // Pins the session CSRF protection of the endpoints that act on the auth
-// server's session cookie to record a consent or mint an authorization code
-// (auth-server/src/lib/csrf/refuse-cross-site-session-request.ts):
+// server's session cookie to record a consent or mint an authorization code:
 //   POST /api/apps/{app_id}/authorize
 //   POST /api/auth/session/generate-authorization-code
 //   POST /api/auth/device/approve
@@ -10,16 +9,19 @@
 // victim's consent to the attacker's app, then send the victim through a
 // silent sign-in (`prompt=none`) that hands the attacker a code without a
 // consent screen ever being shown. So:
-//   - bodies an HTML form can send (text/plain, urlencoded) are refused with
-//     415 before the handler runs;
-//   - browser requests whose `Origin` or `Sec-Fetch-Site` name another origin
-//     (another site, a sibling subdomain, the opaque `null` origin) are
-//     refused with 403 `cross_site_request`, with or without a body;
+//   - the cookie resolvers (auth-server/src/lib/api/auth-resolvers/
+//     cookie-credential-guard.ts) refuse the session cookie on browser
+//     requests whose `Origin` or `Sec-Fetch-Site` name another origin
+//     (another site, a sibling subdomain, the opaque `null` origin) with 403
+//     `cross_site_request`, with or without a body, before verifying it;
+//   - these endpoints also refuse bodies an HTML form can send (text/plain,
+//     urlencoded) with 415, for browsers that send neither header;
 //   - after all of them the app is still not authorized, and a silent
 //     sign-in still answers `consent_required`;
 // while the auth server's own same-origin requests and non-browser callers
 // (which send neither header, like every other spec's cy.request()) keep
-// working.
+// working. api_contract/CrossSiteCookieRequests.cy.ts pins the same rule for
+// the rest of the API.
 //
 // The public example app is seeded in cypress.config.ts's before:run hook.
 
@@ -78,7 +80,6 @@ const SAME_ORIGIN_HEADERS = (): Record<string, string> => ({
 
 interface CrossSiteAttempt {
   readonly label: string;
-  readonly status: 403 | 415;
   readonly request: (url: string, body: Record<string, unknown>) => Partial<Cypress.RequestOptions>;
 }
 
@@ -87,7 +88,6 @@ const CROSS_SITE_ATTEMPTS: readonly CrossSiteAttempt[] = [
   {
     // <form enctype="text/plain"> / fetch(url, { mode: "no-cors", body: string })
     label: "text/plain JSON from a sibling subdomain",
-    status: 415,
     request: (url, body) => ({
       url,
       body: JSON.stringify(body),
@@ -101,7 +101,6 @@ const CROSS_SITE_ATTEMPTS: readonly CrossSiteAttempt[] = [
   {
     // <form> with the JSON smuggled into a field
     label: "urlencoded form from another site",
-    status: 415,
     request: (url, body) => ({
       url,
       form: true,
@@ -111,7 +110,6 @@ const CROSS_SITE_ATTEMPTS: readonly CrossSiteAttempt[] = [
   },
   {
     label: "JSON from a sibling subdomain",
-    status: 403,
     request: (url, body) => ({
       url,
       body,
@@ -120,22 +118,18 @@ const CROSS_SITE_ATTEMPTS: readonly CrossSiteAttempt[] = [
   },
   {
     label: "JSON from a sibling subdomain (Origin only)",
-    status: 403,
     request: (url, body) => ({ url, body, headers: { origin: siblingOrigin() } }),
   },
   {
     label: "JSON from another site",
-    status: 403,
     request: (url, body) => ({ url, body, headers: { origin: FOREIGN_ORIGIN } }),
   },
   {
     label: "JSON from the opaque origin",
-    status: 403,
     request: (url, body) => ({ url, body, headers: { origin: "null" } }),
   },
   {
     label: "JSON marked cross-site by fetch metadata",
-    status: 403,
     request: (url, body) => ({ url, body, headers: { "sec-fetch-site": "cross-site" } }),
   },
 ];
@@ -148,14 +142,24 @@ function expectCrossSiteAttemptsRefused(url: string, body: Record<string, unknow
       failOnStatusCode: false,
       ...attempt.request(url, body),
     }).then((response) => {
-      expect(response.status, `${url}: ${attempt.label}`).to.eq(attempt.status);
+      expect(response.status, `${url}: ${attempt.label}`).to.eq(403);
       expect(response.body.success, `${url}: ${attempt.label} success`).to.eq(false);
-      expect(response.body.error, `${url}: ${attempt.label} error`).to.eq(
-        attempt.status === 403 ? "cross_site_request" : "unsupported_media_type",
-      );
+      expect(response.body.error, `${url}: ${attempt.label} error`).to.eq("cross_site_request");
       expect(response.body.authorization_code, `${url}: ${attempt.label} code`).to.be.undefined;
     });
   }
+  // A browser that sends neither header could still post a form: its body
+  // is refused for what it is.
+  cy.request<RefusalBody>({
+    method: "POST",
+    url,
+    body: JSON.stringify(body),
+    headers: { "content-type": "text/plain;charset=UTF-8" },
+    failOnStatusCode: false,
+  }).then((response) => {
+    expect(response.status, `${url}: text/plain JSON without origin headers`).to.eq(415);
+    expect(response.body.error).to.eq("unsupported_media_type");
+  });
 }
 
 /** A fresh user, signed in to the auth server, with a verified e-mail address. */
@@ -228,8 +232,8 @@ describe("Consent CSRF protection", () => {
 
     expectCrossSiteAttemptsRefused(url, { scope: "openid" });
 
-    // The body is optional: a bodyless form post from a sibling subdomain
-    // is refused by its origin, an empty text/plain one by its media type.
+    // The body is optional: a bodyless or empty form post from a sibling
+    // subdomain is refused all the same.
     cy.request<RefusalBody>({
       method: "POST",
       url,
@@ -246,7 +250,8 @@ describe("Consent CSRF protection", () => {
       headers: { "content-type": "text/plain", origin: siblingOrigin() },
       failOnStatusCode: false,
     }).then((response) => {
-      expect(response.status, "empty text/plain sibling-subdomain post").to.eq(415);
+      expect(response.status, "empty text/plain sibling-subdomain post").to.eq(403);
+      expect(response.body.error).to.eq("cross_site_request");
     });
 
     consentStatus().then((status) => {

@@ -19,13 +19,38 @@ import {
  */
 const AUTH_SERVER_APP_ID_PLACEHOLDER = "<auth_server_app_id>";
 
+/**
+ * Session CSRF protection of every cookie scheme (`mayAuthenticateWithCookie()`
+ * in ./auth-resolvers), documented on each of them.
+ */
+const CROSS_SITE_COOKIE_NOTE =
+  " Not accepted on a state-changing request (any method but GET, HEAD and OPTIONS) that a browser marks as coming from another origin, a sibling subdomain included (`Origin` / `Sec-Fetch-Site`): 403 `cross_site_request`, unless an `Authorization` header carries the credential instead.";
+
+/** Appends {@link CROSS_SITE_COOKIE_NOTE} to a cookie scheme's descriptions. */
+function withCrossSiteCookieNote<const TName extends string>(
+  scheme: AuthSchemeDefinition<TName, "user">,
+): AuthSchemeDefinition<TName, "user"> {
+  return defineAuthScheme({
+    ...scheme,
+    description: `${scheme.description ?? ""}${CROSS_SITE_COOKIE_NOTE}`.trim(),
+    securityScheme: {
+      ...scheme.securityScheme,
+      description: `${scheme.securityScheme.description ?? ""}${CROSS_SITE_COOKIE_NOTE}`.trim(),
+    },
+  });
+}
+
 /** The HTTP-only refresh token cookie set by login: the browser session. */
 export const sessionCookieScheme: AuthSchemeDefinition<"schemavaults-refresh-token-cookie", "user"> =
-  schemaVaultsRefreshTokenCookieScheme(RefreshTokenCookieName(AUTH_SERVER_APP_ID_PLACEHOLDER));
+  withCrossSiteCookieNote(
+    schemaVaultsRefreshTokenCookieScheme(RefreshTokenCookieName(AUTH_SERVER_APP_ID_PLACEHOLDER)),
+  );
 
 /** The auth server's own first-party access token cookie (`{ token, exp }` JSON). */
 export const accessTokenCookieScheme: AuthSchemeDefinition<"schemavaults-access-token-cookie", "user"> =
-  schemaVaultsAccessTokenCookieScheme(AccessTokenCookieName(AUTH_SERVER_APP_ID_PLACEHOLDER));
+  withCrossSiteCookieNote(
+    schemaVaultsAccessTokenCookieScheme(AccessTokenCookieName(AUTH_SERVER_APP_ID_PLACEHOLDER)),
+  );
 
 /** `Authorization: Bearer <access token>` minted for the auth server audience. */
 export const accessTokenBearerScheme = schemaVaultsAccessTokenBearerScheme;
@@ -35,7 +60,7 @@ export const accessTokenBearerScheme = schemaVaultsAccessTokenBearerScheme;
  * issued during an OAuth2 grant. Only `GET /api/auth/whoami/{client_app_id}`
  * accepts it: SDK clients may hold it without an auth server session.
  */
-export const clientAppSessionCookieScheme = defineAuthScheme({
+export const clientAppSessionCookieScheme = withCrossSiteCookieNote(defineAuthScheme({
   name: "schemavaults-client-app-refresh-token-cookie",
   principal: "user",
   title: "Client app session (refresh token cookie)",
@@ -47,7 +72,7 @@ export const clientAppSessionCookieScheme = defineAuthScheme({
     name: RefreshTokenCookieName("<client_app_id>"),
     description: "Client application refresh token cookie.",
   },
-});
+}));
 
 /**
  * The same per-client-app refresh token presented as
