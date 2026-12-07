@@ -83,6 +83,12 @@ describe("POST /api/apis/:api_server_id/domains for org-member (non-owner/admin)
         (memberCreated: boolean) => {
           expect(memberCreated, "member user creation should succeed").to.be
             .true;
+          // Inviting by e-mail, and accepting, need a verified address.
+          cy.verify_email_via_request(memberCredentials.email).then(
+            (verified: boolean) => {
+              expect(verified, "member email verified").to.be.true;
+            },
+          );
           cy.logout();
 
           // 2. Log in as the superuser, who is a global admin and so can

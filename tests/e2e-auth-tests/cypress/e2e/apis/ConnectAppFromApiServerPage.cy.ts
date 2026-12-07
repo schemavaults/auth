@@ -227,6 +227,10 @@ describe("Connecting an app from the API server page", () => {
       cy.create_and_login_as_regular_user_via_request(memberCredentials).then((ok: boolean) => {
         expect(ok, "member registration").to.be.true;
       });
+      // Inviting by e-mail, and accepting, need a verified address.
+      cy.verify_email_via_request(memberCredentials.email).then((verified: boolean) => {
+        expect(verified, "member email verified").to.be.true;
+      });
       cy.logout_via_request();
 
       cy.generate_random_test_user_credentials().then((ownerCredentials) => {

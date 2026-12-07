@@ -32,6 +32,18 @@ export default function inviteAndAcceptOrgMembership(
     `Attempting to invite user '${invitee_credentials.email}' to organization '${organization_id}' as user '${inviter_credentials.email}'...`,
   );
 
+  // Step 0: Inviting by e-mail address, and accepting an invitation, both
+  // need the invitee's address to be verified.
+  cy.verify_email_via_request(invitee_credentials.email).then(
+    (verified: boolean) => {
+      if (!verified) {
+        throw new Error(
+          `Failed to verify the invitee's email address: ${invitee_credentials.email}`,
+        );
+      }
+    },
+  );
+
   // Step 1: Login as inviter and send invitation
   cy.login(inviter_credentials.email, inviter_credentials.password).then(
     (loginSuccess) => {

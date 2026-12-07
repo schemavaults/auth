@@ -72,6 +72,10 @@ describe("Only org owners can revoke invitations", () => {
                 if (!createdMember) {
                   throw new Error("Failed to create non-owner member user");
                 }
+                // Inviting by e-mail, and accepting, need a verified address.
+                cy.verify_email_via_request(memberCredentials.email).then((verified: boolean) => {
+                  expect(verified, "member email verified").to.be.true;
+                });
                 cy.logout();
 
                 // 2. Pre-create the outsider so the owner can issue an
@@ -83,6 +87,10 @@ describe("Only org owners can revoke invitations", () => {
                         "Failed to create outsider invitee user",
                       );
                     }
+                    // Inviting by e-mail, and accepting, need a verified address.
+                    cy.verify_email_via_request(outsiderCredentials.email).then((verified: boolean) => {
+                      expect(verified, "outsider email verified").to.be.true;
+                    });
                     cy.logout();
 
                     // 3. Become the org owner (superuser counts as a global

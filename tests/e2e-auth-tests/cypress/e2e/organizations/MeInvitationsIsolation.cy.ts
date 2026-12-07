@@ -59,6 +59,10 @@ describe("GET /api/me/invitations isolation", () => {
             (createdInvitee: boolean) => {
               expect(createdInvitee, "invitee registration should succeed").to.be
                 .true;
+              // Inviting by e-mail, and accepting, need a verified address.
+              cy.verify_email_via_request(inviteeCredentials.email).then((verified: boolean) => {
+                expect(verified, "invitee email verified").to.be.true;
+              });
               cy.logout();
 
               // 2. Create an unrelated bystander account. They should never

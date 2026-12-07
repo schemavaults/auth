@@ -68,6 +68,11 @@ function setup(): Cypress.Chainable<Fixture> {
       .create_and_login_as_regular_user_via_request(credentials)
       .then((ok: boolean) => {
         expect(ok, "invitee registration").to.be.true;
+        // So that accepting is refused for the reason under test (the
+        // invitation's status), not for an unverified address.
+        cy.verify_email_via_request(credentials.email).then((verified: boolean) => {
+          expect(verified, "invitee email verified").to.be.true;
+        });
         return cy.request({
           method: "GET",
           url: `/api/auth/whoami/${AUTH_APP_ID}`,

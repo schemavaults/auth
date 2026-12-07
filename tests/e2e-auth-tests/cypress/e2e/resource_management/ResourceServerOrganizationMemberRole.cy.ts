@@ -68,6 +68,10 @@ function setup(): Cypress.Chainable<Fixture> {
       .create_and_login_as_regular_user_via_request(memberCredentials)
       .then((ok: boolean) => {
         expect(ok, "member registration").to.be.true;
+        // Accepting an invitation needs a verified address.
+        cy.verify_email_via_request(memberCredentials.email).then((verified: boolean) => {
+          expect(verified, "member email verified").to.be.true;
+        });
         return cy.request<WhoamiResponseBody>({
           method: "GET",
           url: `/api/auth/whoami/${AUTH_APP_ID}`,

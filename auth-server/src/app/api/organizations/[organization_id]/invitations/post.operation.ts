@@ -10,7 +10,7 @@ import {
   createOrganizationInvitation,
   listOrganizationInvitations,
 } from "@/lib/auth-db/organizations";
-import { getUserByEmail, getUserByUID } from "@/lib/auth-db/users";
+import { getUserByEmail, getUserByUID, type UserDocument } from "@/lib/auth-db/users";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import { sendTeamInvitationEmail } from "@/lib/mail/send-team-invitation-emails";
@@ -41,12 +41,23 @@ const CreateOrganizationInvitationRequest = z
   )
   .openapi("CreateOrganizationInvitationRequest");
 
+const InvitedUser = z
+  .object({
+    uid: z.guid().openapi({ description: "The invitee's user id" }),
+    email: z.email().openapi({ description: "The invitee's e-mail address" }),
+    email_verified: z.boolean().openapi({
+      description:
+        "Whether the invitee verified their e-mail address. Always true when invited by e-mail; an invitee invited by user id with an unverified address cannot accept until they verify it.",
+    }),
+  })
+  .openapi("InvitedUser");
+
 export const createOrganizationInvitationOperation = defineOperation({
   method: "post",
   path: INVITATIONS_ROUTE,
   summary: "Invite a user to an organization",
   description:
-    "Creates a pending invitation for an existing user (looked up by e-mail address or user id) and e-mails them. Organization owners and platform administrators only. Refused when the user is already a member or already has a pending invitation.",
+    "Creates a pending invitation for an existing user (looked up by e-mail address or user id) and e-mails them. Organization owners and platform administrators only. Refused when the user is already a member or already has a pending invitation, and, when looked up by e-mail address, while the account has not verified that address (`error: email_not_verified`): anyone can register an address they do not own, so an unverified address does not say whose account it is. An invitee invited by user id whose address is unverified cannot accept until they verify it (`invitee.email_verified` in the response).",
   tags: [API_TAGS.organizations],
   auth: requireAuth({
     schemes: sessionSchemes,
@@ -62,14 +73,15 @@ export const createOrganizationInvitationOperation = defineOperation({
       schema: z.object({
         success: z.literal(true),
         message: z.string(),
-        data: z.object({ invitation: OrganizationInvitation }),
+        data: z.object({ invitation: OrganizationInvitation, invitee: InvitedUser }),
       }),
     },
     ...validationErrorResponse,
     ...sessionErrorResponses,
     404: { description: "No user matches the identifier", schema: ErrorResponse },
     409: {
-      description: "The user is already a member, or already has a pending invitation",
+      description:
+        "The user is already a member, already has a pending invitation, or was looked up by an e-mail address they have not verified (`error: email_not_verified`)",
       schema: ErrorResponse,
     },
     500: { description: "Failed to create the invitation", schema: ErrorResponse },
@@ -86,21 +98,9 @@ export const createOrganizationInvitationOperation = defineOperation({
     }
 
     // Look up the invitee
-    let invitee_uid: string;
+    let invitee: UserDocument | null;
     try {
-      if (input_mode === "email") {
-        const invitee = await getUserByEmail(db, identifier);
-        if (!invitee) {
-          return ctx.json(404, { success: false, message: "No user found with that email address" });
-        }
-        invitee_uid = invitee.uid;
-      } else {
-        const invitee = await getUserByUID(db, identifier);
-        if (!invitee) {
-          return ctx.json(404, { success: false, message: "No user found with that ID" });
-        }
-        invitee_uid = invitee.uid;
-      }
+      invitee = input_mode === "email" ? await getUserByEmail(db, identifier) : await getUserByUID(db, identifier);
     } catch (e: unknown) {
       await captureServerException(db, e, {
         op_name: "POST_create_invitation_handler.lookupInvitee",
@@ -110,6 +110,14 @@ export const createOrganizationInvitationOperation = defineOperation({
       });
       return ctx.json(500, { success: false, message: "Failed to lookup user" });
     }
+    if (!invitee) {
+      return ctx.json(404, {
+        success: false,
+        message: input_mode === "email" ? "No user found with that email address" : "No user found with that ID",
+      });
+    }
+    const invitee_uid: string = invitee.uid;
+    const invitee_email_verified: boolean = invitee.email_verified === true;
 
     // Check if user is already a member
     const registry = new OrganizationsRegistry(db);
@@ -123,6 +131,19 @@ export const createOrganizationInvitationOperation = defineOperation({
     const existingInvitation = existingInvitations.find((inv) => inv.invitee_uid === invitee_uid);
     if (existingInvitation) {
       return ctx.json(409, { success: false, message: "There is already a pending invitation for this user" });
+    }
+
+    // Anyone can register an address they do not own and never verify it,
+    // so an unverified address does not say whose account it is: inviting
+    // "alice@example.com" must not reach a squatter's account. Accepting
+    // requires a verified address too (PATCH .../{invitation_id}), which
+    // also covers invitations by user id.
+    if (input_mode === "email" && !invitee_email_verified) {
+      return ctx.json(409, {
+        success: false,
+        error: "email_not_verified",
+        message: `The account registered as ${invitee.email} has not verified that e-mail address, so it may not belong to the person who owns it. Ask them to verify their address (with the link e-mailed to them when they registered, or a new one from the banner shown when they sign in), then invite them again.`,
+      });
     }
 
     // Create the invitation
@@ -153,7 +174,16 @@ export const createOrganizationInvitationOperation = defineOperation({
         details: { invitation_id: invitation.invitation_id },
       });
 
-      return ctx.json(201, { success: true, message: "Invitation created successfully", data: { invitation } });
+      return ctx.json(201, {
+        success: true,
+        message: invitee_email_verified
+          ? "Invitation created successfully"
+          : `Invitation created. ${invitee.email} has not verified their e-mail address yet and cannot accept until they do.`,
+        data: {
+          invitation,
+          invitee: { uid: invitee_uid, email: invitee.email, email_verified: invitee_email_verified },
+        },
+      });
     } catch (e: unknown) {
       await captureServerException(db, e, {
         op_name: "POST_create_invitation_handler.createOrganizationInvitation",

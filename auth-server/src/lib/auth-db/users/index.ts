@@ -46,6 +46,7 @@ export { createEmailVerificationToken } from "./create-email-verification-token"
 export { validateEmailVerificationToken } from "./validate-email-verification-token";
 export { consumeEmailVerificationToken } from "./consume-email-verification-token";
 export { markEmailVerified } from "./mark-email-verified";
+export { isUserEmailVerified } from "./is-user-email-verified";
 export { validateAndConsumeEmailVerificationToken } from "./validate-and-consume-email-verification-token";
 
 // Existing exports

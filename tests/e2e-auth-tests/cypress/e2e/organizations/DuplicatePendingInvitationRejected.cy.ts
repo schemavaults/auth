@@ -40,6 +40,10 @@ describe("Duplicate pending invitation rejected", () => {
             if (!createdInvitee) {
               throw new Error("Failed to create invitee user");
             }
+            // Inviting by e-mail, and accepting, need a verified address.
+            cy.verify_email_via_request(inviteeCredentials.email).then((verified: boolean) => {
+              expect(verified, "invitee email verified").to.be.true;
+            });
             cy.logout();
 
             // 2. Login as superuser, create the org.

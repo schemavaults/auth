@@ -12,6 +12,7 @@ import {
   type RespondToInvitationResult,
 } from "@/lib/auth-db/organizations";
 import { wouldJoiningViolateOrganizationMfaRequirement } from "@/lib/auth-db/organization-mfa-requirements";
+import { isUserEmailVerified } from "@/lib/auth-db/users";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import { sendTeamInvitationAcceptedEmail } from "@/lib/mail/send-team-invitation-emails";
@@ -19,13 +20,14 @@ import { INVITATION_ROUTE, invitationParams } from "./shared";
 
 class ExceededMembershipLimitError extends Error {}
 class OrganizationRequiresMfaError extends Error {}
+class EmailVerificationRequiredError extends Error {}
 
 export const respondToOrganizationInvitation = defineOperation({
   method: "patch",
   path: INVITATION_ROUTE,
   summary: "Accept or decline an invitation",
   description:
-    "Lets the invited user accept (joining the organization as a member) or decline a pending invitation. Only the invitee may respond; accepting is refused once the caller reached the membership limit, and while the organization requires multi-factor authentication of its members and the caller has no verified MFA factor (`error: mfa_required`; the invitation stays pending, so the caller can enable MFA and accept it then).",
+    "Lets the invited user accept (joining the organization as a member) or decline a pending invitation. Only the invitee may respond. Accepting is refused while the caller's e-mail address is unverified (`error: email_verification_required`: anyone can register an address they do not own, so only a verified address says the account is the person the invitation was meant for), once the caller reached the membership limit, and while the organization requires multi-factor authentication of its members and the caller has no verified MFA factor (`error: mfa_required`). A refused acceptance leaves the invitation pending, so the caller can verify their address or enable MFA and accept it then.",
   tags: [API_TAGS.organizations],
   auth: requireAuth({ schemes: sessionSchemes, notes: "Only the invited user may respond to an invitation." }),
   request: {
@@ -50,7 +52,7 @@ export const respondToOrganizationInvitation = defineOperation({
     401: sessionErrorResponses[401],
     403: {
       description:
-        "The account is disabled, the caller is not the invitee, or the organization requires multi-factor authentication and the caller has none (`error: mfa_required`)",
+        "The account is disabled, the caller is not the invitee, the caller's e-mail address is unverified (`error: email_verification_required`), or the organization requires multi-factor authentication and the caller has none (`error: mfa_required`)",
       schema: ErrorResponse,
     },
     404: { description: "No such invitation in this organization", schema: ErrorResponse },
@@ -82,6 +84,11 @@ export const respondToOrganizationInvitation = defineOperation({
       result = await db.transaction().execute(async (trx): Promise<RespondToInvitationResult> => {
         // Check if user has reached the maximum number of organization memberships when accepting
         if (action === "accept") {
+          // Read from the row, not the session's claims. Declining stays
+          // open to unverified accounts: it grants nothing.
+          if (!(await isUserEmailVerified(trx, user.uid))) {
+            throw new EmailVerificationRequiredError();
+          }
           const exceededMembershipLimit = await hasUserExceededMaximumOrgMemberships(trx, user.uid);
           if (exceededMembershipLimit) {
             throw new ExceededMembershipLimitError();
@@ -125,6 +132,14 @@ export const respondToOrganizationInvitation = defineOperation({
         }
       }
     } catch (e: unknown) {
+      if (e instanceof EmailVerificationRequiredError) {
+        return ctx.json(403, {
+          success: false,
+          error: "email_verification_required",
+          message:
+            "Verify your e-mail address before you accept this invitation: follow the link we e-mailed you, or send a new one from the banner at the top of the page. The invitation stays pending until then.",
+        });
+      }
       if (e instanceof OrganizationRequiresMfaError) {
         return ctx.json(403, {
           success: false,

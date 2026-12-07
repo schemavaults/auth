@@ -525,6 +525,12 @@ describe("Connect App to API Server", () => {
                         if (!regularSuccess) {
                           throw new Error("Failed to create regular user");
                         }
+                        // Inviting by e-mail, and accepting, need a verified address.
+                        cy.verify_email_via_request(memberCredentials.email).then(
+                          (verified: boolean) => {
+                            expect(verified, "member email verified").to.be.true;
+                          },
+                        );
 
                         cy.logout();
                         cy.create_and_login_as_superuser_via_request().then(() => {

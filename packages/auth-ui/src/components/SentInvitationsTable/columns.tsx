@@ -143,6 +143,29 @@ export const columns: ColumnDef<OrganizationInvitationWithUserData>[] = [
     id: "invitee_email",
     accessorKey: "invitee_email",
     header: "Invitee",
+    cell: ({ row }): ReactElement => {
+      const invitation: OrganizationInvitationWithUserData = row.original;
+      // Only pending invitations wait on it: the invitee cannot accept
+      // until they verify their address, which also says the account is
+      // theirs (anyone can register an address they do not own).
+      const awaitingVerification: boolean =
+        invitation.status === "pending" &&
+        invitation.invitee_email_verified === false;
+      return (
+        <div className="flex flex-row flex-wrap items-center gap-2">
+          <span className="break-all">{invitation.invitee_email}</span>
+          {awaitingVerification && (
+            <Badge
+              variant="outline"
+              data-testid={`sent-invitation-unverified-email-${invitation.invitation_id}`}
+              title="This user has not verified their email address. They cannot accept the invitation until they do."
+            >
+              Email not verified
+            </Badge>
+          )}
+        </div>
+      );
+    },
   },
   {
     id: "status",
