@@ -1,7 +1,7 @@
 {
   "name": "@schemavaults/app-definitions",
   "description": "Define frontend or API server applications",
-  "version": "0.19.0",
+  "version": "0.19.1",
   "license": "UNLICENSED",
   "private": false,
   "repository": {
@@ -36,7 +36,7 @@
   "devDependencies": {
     "typescript": "6.0.3",
     "tsc-alias": "1.9.0",
-    "esbuild": "0.24.0",
+    "esbuild": "0.28.2",
     "bun-types": "1.4.5",
     "eslint": "9.39.1",
     "@eslint/js": "9.39.1",

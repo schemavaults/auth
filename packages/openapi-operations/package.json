@@ -1,7 +1,7 @@
 {
   "name": "@schemavaults/openapi-operations",
   "description": "Define OpenAPI-representable HTTP operations (zod schemas + auth schemes + handlers) and serve them as Hono apps on Vercel functions / Next.js route handlers",
-  "version": "0.8.13",
+  "version": "0.8.14",
   "license": "UNLICENSED",
   "private": false,
   "repository": {
@@ -16,7 +16,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",
     "@schemavaults/auth-common": "workspace:*",
-    "hono": "4.13.7",
+    "hono": "4.13.23",
     "openapi3-ts": "4.6.1",
     "zod": "4.6.7"
   },

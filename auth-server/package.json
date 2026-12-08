@@ -1,6 +1,6 @@
 {
   "name": "@schemavaults/auth-server",
-  "version": "0.77.5",
+  "version": "0.77.6",
   "private": true,
   "repository": {
     "type": "git",
@@ -24,7 +24,7 @@
     "@schemavaults/theme": "0.30.0",
     "@schemavaults/ui": "0.126.1",
     "@simplewebauthn/browser": "13.3.0",
-    "@simplewebauthn/server": "13.3.1",
+    "@simplewebauthn/server": "13.3.3",
     "cookies-next": "6.1.1",
     "hash-wasm": "4.12.0",
     "ioredis": "5.10.1",
@@ -37,7 +37,7 @@
     "server-only": "0.0.1",
     "sharp": "0.35.6",
     "swr": "2.3.4",
-    "uuid": "13.0.0",
+    "uuid": "13.0.2",
     "zod": "4.6.7",
     "zustand": "5.0.14"
   },
