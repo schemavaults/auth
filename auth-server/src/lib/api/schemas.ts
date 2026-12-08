@@ -67,7 +67,7 @@ export const sessionErrorResponses = {
   },
   403: {
     description:
-      "The account is disabled, or the credential is valid but not allowed to perform this operation",
+      "The account is disabled, the credential is valid but not allowed to perform this operation, or (state-changing requests) a browser sent the session cookie from another origin (`error: cross_site_request`)",
     schema: ErrorResponse,
   },
 } as const;

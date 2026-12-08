@@ -61,22 +61,31 @@ export const authorizeApp = defineOperation({
   path: ROUTE,
   summary: "Authorize a client application",
   description:
-    "Records the caller's consent for a client application to receive tokens on their behalf, and for the API scopes they approved (`approved_api_scopes`, among those the request's `scope` asks for of the API server its `resource` names). Idempotent; consenting again adds scopes, never removes them. The auth server's own app is always authorized and cannot be explicitly authorized (403). The JSON body is optional.",
+    "Records the caller's consent for a client application to receive tokens on their behalf, and for the API scopes they approved (`approved_api_scopes`, among those the request's `scope` asks for of the API server its `resource` names). Idempotent; consenting again adds scopes, never removes them. The auth server's own app is always authorized and cannot be explicitly authorized (403). The JSON body is optional, and must be labelled `application/json` when sent (415 otherwise: what an HTML form can send). CSRF protection: browser requests from another origin (`Origin` / `Sec-Fetch-Site`), a sibling subdomain included, are refused (403 `cross_site_request`) before anything is recorded, since the `SameSite` session cookie is sent from every subdomain of the site.",
   tags: [API_TAGS.apps],
   auth: requireAuth({ schemes: sessionSchemes }),
   request: {
     params: appIdParams,
     body: {
       required: false,
-      lenientContentType: true,
       schema: AuthorizeAppRequest,
-      description: "Optional; unknown fields are rejected.",
+      description:
+        "Optional; unknown fields are rejected. Must be labelled `application/json` (no `text/plain` fallback: an HTML form must not be able to send it).",
     },
   },
   responses: {
     200: { description: "The app is authorized for the caller", schema: ResourceCreationResponse },
     ...validationErrorResponse,
     ...sessionErrorResponses,
+    403: {
+      description:
+        "The account is disabled, the app is the auth server's own, or the request came from another origin (`error: cross_site_request`)",
+      schema: ErrorResponse,
+    },
+    415: {
+      description: "A body that is not labelled `application/json` (CSRF protection)",
+      schema: ErrorResponse,
+    },
     500: { description: "Failed to record the authorization", schema: ErrorResponse },
   },
   handler: async (ctx) => {

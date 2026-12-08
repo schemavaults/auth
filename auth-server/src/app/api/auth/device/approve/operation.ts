@@ -1,4 +1,4 @@
-import { requireAuth } from "@schemavaults/openapi-operations";
+import { requireAuth, z } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import {
@@ -30,7 +30,8 @@ export const approveDeviceAuthorizationOperation = defineOperation({
   summary: "Approve a device sign-in request",
   description:
     "The signed-in user approves the pending device authorization request (RFC 8628) their user code names: the client application is authorized for them, with the API scopes they approved (`approved_api_scopes`, among those the request asks for and the app may be granted), and the device's next poll of the token endpoint receives tokens for their account with the granted scope. " +
-    "Refused with 403 `email_verification_required` while the account's address is unverified and the deployment requires verification before a third-party hand-off. Unknown codes count towards the same limits as `POST /api/auth/device/lookup`.",
+    "Refused with 403 `email_verification_required` while the account's address is unverified and the deployment requires verification before a third-party hand-off. Unknown codes count towards the same limits as `POST /api/auth/device/lookup`. " +
+    "CSRF protection: browser requests from another origin (`Origin` / `Sec-Fetch-Site`), a sibling subdomain included, are refused (403 `cross_site_request`) before the code is looked up.",
   tags: [API_TAGS.authentication],
   auth: requireAuth({ schemes: sessionSchemes }),
   request: {
@@ -45,8 +46,8 @@ export const approveDeviceAuthorizationOperation = defineOperation({
     },
     403: {
       description:
-        "The account is disabled, or its address must be verified first (`email_verification_required`)",
-      schema: DeviceVerificationErrorResponse,
+        "The account is disabled, its address must be verified first (`email_verification_required`), or the request came from another origin (`error: cross_site_request`)",
+      schema: z.union([DeviceVerificationErrorResponse, ErrorResponse]),
     },
     404: {
       description: "No pending, unexpired request holds the code (`invalid_user_code`)",
