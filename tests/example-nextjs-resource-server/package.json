@@ -1,6 +1,6 @@
 {
   "name": "@schemavaults/example-nextjs-resource-server",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "license": "UNLICENSED",
   "private": false,
   "repository": {
@@ -18,7 +18,7 @@
     "@schemavaults/sandbox-management-sdk": "0.1.2",
     "@schemavaults/theme": "0.30.0",
     "@schemavaults/ui": "0.126.1",
-    "next": "16.4.6",
+    "next": "16.5.1",
     "openid-client": "6.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
