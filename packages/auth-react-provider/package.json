@@ -19,7 +19,7 @@
     "@schemavaults/app-definitions": "workspace:*",
     "@schemavaults/auth-common": "workspace:*",
     "cookies-next": "6.1.1",
-    "uuid": "11.1.1",
+    "uuid": "13.0.2",
     "swr": "2.3.4"
   },
   "peerDependencies": {
