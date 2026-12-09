@@ -102,7 +102,7 @@ COPY --chown=bun:bun packages/openapi-docs-ui/eslint.config.cjs packages/openapi
 ### Install packages
 # --libc='*': this stage runs on glibc (oven/bun) but the server images run on
 # node:*-alpine (musl). sharp >= 0.35 tags its prebuilt binaries with "libc",
-# so a plain install would skip @img/sharp-linuxmusl-* and `import "sharp"`
+# so a plain install would skip @img/sharp-linuxmusl-* and `require("sharp")`
 # (src/lib/branding/resized-assets.ts) would fail to load at runtime. Installing
 # both variants lets the standalone build trace the musl binary into the image.
 RUN bun install --libc='*'

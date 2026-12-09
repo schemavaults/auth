@@ -1,10 +1,60 @@
 import "server-only";
 
-import sharp from "sharp";
+import type sharpModule from "sharp";
 import type Redis from "ioredis";
 import type { BrandingAssetContent } from "@/lib/auth-db/branding";
 import type { DefaultBrandingAsset } from "@/lib/branding/default-assets";
 import type { BrandingAssetResizeSize } from "@/lib/branding/branding-asset-version";
+import reportServerException from "@/lib/reportServerException";
+
+type Sharp = typeof sharpModule;
+
+let loadedSharp: Sharp | undefined;
+
+/**
+ * Load sharp on first use, through its CommonJS entry.
+ *
+ * - `require()`, not `import`: sharp >= 0.35 also ships an ES module entry,
+ *   and importing it makes Turbopack load the server external with
+ *   `import()`, whose `dist/sharp.mjs` finds the native binary with
+ *   `createRequire(import.meta.url)`. On the Vercel deployment (Bun runtime)
+ *   that lookup failed with MODULE_NOT_FOUND although the function ships the
+ *   binary. `require()` makes Turbopack load it with `require()`, the path
+ *   sharp 0.34 (CommonJS only) always took.
+ * - Lazily: a sharp that cannot load only disables resizing, and the route
+ *   serves the original bytes as it does for any failed resize. A top-level
+ *   import failed the whole /branding/[asset] module, favicon included.
+ */
+function loadSharp(): Sharp {
+  if (loadedSharp === undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above: keeps the CommonJS entry
+    loadedSharp = require("sharp") as Sharp;
+  }
+  return loadedSharp;
+}
+
+/**
+ * Record a failed resize (or a sharp that would not load) before the caller
+ * falls back to the original bytes. Assets are requested on every page view,
+ * so at most once a minute per asset and server instance.
+ */
+async function reportResizeFailure(
+  e: unknown,
+  assetKey: string,
+  size: BrandingAssetResizeSize,
+  source: "custom" | "default",
+): Promise<void> {
+  console.error(
+    `[resized-assets] Failed to resize ${source} branding asset "${assetKey}" to ${size}px, serving the original:`,
+    e,
+  );
+  await reportServerException(e, {
+    op_name: `brandingAsset.resize:${assetKey}`,
+    route: "/branding/[asset]",
+    context: { asset: assetKey, size, source, nonFatal: true },
+    throttle_ms: 60_000,
+  });
+}
 
 /**
  * Raster content types the ?s= resize parameter supports. Other branding
@@ -29,7 +79,7 @@ async function resizeBrandingAssetBytes(
   bytes: Buffer,
   size: BrandingAssetResizeSize,
 ): Promise<Buffer> {
-  return await sharp(bytes)
+  return await loadSharp()(bytes)
     .resize(size, size, { fit: "inside", withoutEnlargement: true })
     .toBuffer();
 }
@@ -82,10 +132,7 @@ export async function getResizedCustomBrandingAsset(
       size,
     );
   } catch (e: unknown) {
-    console.error(
-      `[resized-assets] Failed to resize custom branding asset "${content.key}" to ${size}px:`,
-      e,
-    );
+    await reportResizeFailure(e, content.key, size, "custom");
     return null;
   }
 
@@ -137,10 +184,7 @@ export async function getResizedDefaultBrandingAsset(
     resizedDefaults.set(cacheKey, resized);
     return resized;
   } catch (e: unknown) {
-    console.error(
-      `[resized-assets] Failed to resize default branding asset "${assetKey}" to ${size}px:`,
-      e,
-    );
+    await reportResizeFailure(e, assetKey, size, "default");
     return null;
   }
 }
