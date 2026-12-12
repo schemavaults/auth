@@ -9,6 +9,7 @@ import type { Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "@/lib/auth-db/auth-database-types";
 import type { OrganizationMembershipRoleDefinition } from "./organization-membership-role-definition";
 import { addOrganizationMembership } from "./add-organization-membership";
+import { revokeSupersededOrganizationInvitations } from "./revoke-superseded-organization-invitations";
 import { hasUserExceededMaximumOrgMemberships } from "./has-user-exceeded-maximum-org-memberships";
 
 /** The user already holds a membership row in the organization. */
@@ -59,7 +60,8 @@ export interface AssignOrganizationMembershipResult {
  * Runs inside the caller's transaction:
  * 1. locks the user's row, so concurrent assignments of the same user are
  *    serialized (the membership check and limit below stay accurate);
- * 2. revokes the user's pending invitations to the organization: accepting
+ * 2. revokes the user's pending invitations to the organization (made out
+ *    to their user id or to their e-mail address): accepting
  *    one later would add a second membership row. Revoking first takes the
  *    invitation row locks, so an acceptance racing this transaction either
  *    commits before (and the membership check below sees it) or finds the
@@ -78,22 +80,18 @@ export async function assignOrganizationMembership(
   const lockedUser = await trx
     .selectFrom("users")
     .where("uid", "=", uid)
-    .select("uid")
+    .select(["uid", "email"])
     .forUpdate()
     .executeTakeFirst();
   if (!lockedUser) {
     throw new AssignedUserNotFoundError();
   }
 
-  const now: number = Date.now();
-  const revokedInvitations = await trx
-    .updateTable("organization_invitations")
-    .set({ status: "revoked", responded_at: now })
-    .where("organization_id", "=", organization_id)
-    .where("invitee_uid", "=", uid)
-    .where("status", "=", "pending")
-    .returning("invitation_id")
-    .execute();
+  const revoked_invitation_ids: readonly string[] = await revokeSupersededOrganizationInvitations(trx, {
+    organization_id,
+    uid,
+    email: lockedUser.email,
+  });
 
   const existingMembership = await trx
     .selectFrom("organization_membership_roles")
@@ -118,10 +116,7 @@ export async function assignOrganizationMembership(
     role,
   );
 
-  return {
-    membership,
-    revoked_invitation_ids: revokedInvitations.map((row) => row.invitation_id),
-  };
+  return { membership, revoked_invitation_ids };
 }
 
 export default assignOrganizationMembership;

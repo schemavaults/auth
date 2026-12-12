@@ -6,7 +6,8 @@ export type RateLimitKeySource =
   | "ip+email"
   | "uid"
   | "ip+uid"
-  | "client_app_id";
+  | "client_app_id"
+  | "organization_id";
 
 export interface RateLimitConfig {
   readonly name: string;
@@ -34,4 +35,7 @@ export interface RateLimitIdentifiers {
   // Client application a request is attributed to. Used by the
   // client_app_id key source for per-app quotas.
   readonly client_app_id?: string;
+  // Organization a request acts on. Used by the organization_id key source
+  // for per-organization quotas.
+  readonly organization_id?: string;
 }

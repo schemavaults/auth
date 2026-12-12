@@ -1,19 +1,25 @@
 // Pins that an account whose e-mail address is unverified cannot join an
 // organization on the strength of that address. Anyone can register
-// "alice@victimcorp.com" without owning the mailbox; before this rule, an
-// owner who invited "alice@victimcorp.com" bound the invitation to the
-// squatter's account, which could accept it and become a member.
+// "alice@victimcorp.com" without owning the mailbox; an owner who invites
+// "alice@victimcorp.com" must not hand the invitation to that squatter.
 //
 //   POST  /api/organizations/[organization_id]/invitations
-//         -> by e-mail: 409 `error: email_not_verified` while the account has
-//            not verified that address; by user id: 201, with
-//            `data.invitee.email_verified` telling the owner it is unverified
+//         -> by e-mail: 201, made out to the address (the answer does not
+//            say whether an account holds it, see
+//            InvitationAccountEnumeration.cy.ts); only the account that
+//            holds the address as its *verified* address sees it and may
+//            answer it
+//         -> by user id: 201, with `data.invitee.email_verified` telling the
+//            owner the invitee cannot accept yet (and never their address)
 //   GET   /api/organizations/[organization_id]/invitations
-//         -> `invitee_email_verified` on every entry
+//         -> `invitee_email_verified` on the invitations by user id
 //   PATCH /api/organizations/[organization_id]/invitations/[invitation_id]
-//         -> accept: 403 `error: email_verification_required` until the
-//            invitee verifies their address (the invitation stays pending);
-//            decline: allowed (it grants nothing)
+//         -> an invitation by e-mail: 403 for the unverified account, as for
+//            any other account, accept and decline alike
+//         -> an invitation by user id: accept is 403
+//            `error: email_verification_required` until the invitee verifies
+//            their address (the invitation stays pending); decline is
+//            allowed (it grants nothing)
 //   POST  /api/organizations/[organization_id]/members (administrators)
 //         -> by e-mail: 409 `error: email_not_verified`; by user id: 201
 
@@ -21,27 +27,21 @@ import { getAuthServerAppIdFromCypressEnv } from "@schemavaults/cypress-e2e-auth
 
 const AUTH_APP_ID = getAuthServerAppIdFromCypressEnv();
 
-interface ErrorResponseBody {
-  success: false;
-  error?: string;
-  message?: string;
-}
-
 interface CreateInvitationResponseBody {
   success: boolean;
   error?: string;
   message?: string;
   data?: {
-    invitation: { invitation_id: string; invitee_uid: string; status: string };
-    invitee: { uid: string; email: string; email_verified: boolean };
+    invitation: { invitation_id: string; invitee_uid?: string; invitee_email?: string; status: string };
+    invitee: { uid?: string; email?: string; email_verified?: boolean };
   };
 }
 
 interface InvitationListEntry {
   invitation_id: string;
-  invitee_uid: string;
-  invitee_email: string;
-  invitee_email_verified: boolean;
+  invitee_uid?: string;
+  invitee_email?: string;
+  invitee_email_verified?: boolean;
   status: string;
 }
 
@@ -155,8 +155,14 @@ function expectVerified(email: string): void {
   });
 }
 
+function myPendingInvitationIds(): Cypress.Chainable<string[]> {
+  return cy
+    .request<MyInvitationsResponseBody>("/api/me/invitations")
+    .then((response) => (response.body.data?.invitations ?? []).map((i) => i.invitation_id));
+}
+
 describe("Organization invitations and unverified e-mail addresses", () => {
-  it("never binds an invitation by e-mail to an unverified account, and accepting waits for verification", () => {
+  it("keeps an invitation by e-mail from an account that has not verified the address", () => {
     const organization_id = randomOrganizationId();
     // `squatter` registered an address and never verified it: as far as the
     // server knows, the mailbox may belong to someone else.
@@ -168,62 +174,113 @@ describe("Organization invitations and unverified e-mail addresses", () => {
           name: `Unverified invitee ${organization_id}`,
         });
 
-        // By e-mail address (in any letter case): refused, nothing created.
-        for (const identifier of [squatter.email, squatter.email.toUpperCase()]) {
-          invite(organization_id, { input_mode: "email", identifier }).then((response) => {
-            expect(response.status, `invite ${identifier}`).to.eq(409);
-            const body = response.body as unknown as ErrorResponseBody;
-            expect(body.success).to.eq(false);
-            expect(body.error).to.eq("email_not_verified");
-            expect(body.message).to.be.a("string").and.include(squatter.email);
+        // Created, made out to the address: nothing names the squatter's account.
+        invite(organization_id, { input_mode: "email", identifier: squatter.email }).then((response) => {
+          expect(response.status, "invite by e-mail").to.eq(201);
+          expect(response.body.data?.invitee).to.deep.eq({ email: squatter.email });
+          expect(response.body.data?.invitation.invitee_email).to.eq(squatter.email);
+          expect(JSON.stringify(response.body), "the account is not named").to.not.include(squatter.uid);
+          const invitation_id = response.body.data?.invitation.invitation_id ?? "";
+          expect(invitation_id).to.not.eq("");
+
+          // Another spelling of the address is the same invitation.
+          invite(organization_id, { input_mode: "email", identifier: squatter.email.toUpperCase() }).then(
+            (duplicate) => {
+              expect(duplicate.status, "same address in capitals").to.eq(409);
+              expect(duplicate.body.message).to.be.a("string").and.include("already a pending invitation");
+            },
+          );
+          listInvitations(organization_id).then((invitations) => {
+            expect(invitations, "one invitation").to.have.length(1);
+            const entry = invitations[0];
+            expect(entry?.invitee_email).to.eq(squatter.email);
+            expect(entry).to.not.have.property("invitee_uid");
+            expect(entry).to.not.have.property("invitee_email_verified");
           });
-        }
-        listInvitations(organization_id).then((invitations) => {
-          expect(
-            invitations.some((i) => i.invitee_uid === squatter.uid),
-            "no invitation was created",
-          ).to.eq(false);
+
+          // The squatter does not see it and cannot answer it, either way.
+          cy.logout();
+          loginAs(squatter);
+          myPendingInvitationIds().then((ids) => {
+            expect(ids, "not offered to the unverified account").to.not.include(invitation_id);
+          });
+          for (const action of ["accept", "decline"] as const) {
+            respond(organization_id, invitation_id, action).then((refused) => {
+              expect(refused.status, `${action} while unverified`).to.eq(403);
+              expect(refused.body.success).to.eq(false);
+              // The same refusal any other account gets: it is not theirs.
+              expect(refused.body.error, "not the email_verification_required hint").to.eq(undefined);
+            });
+          }
+          myRoleStatus(organization_id).should("eq", 404);
+
+          // Verifying proves the mailbox is theirs: the invitation is theirs now.
+          expectVerified(squatter.email);
+          myPendingInvitationIds().then((ids) => {
+            expect(ids, "offered once the address is verified").to.include(invitation_id);
+          });
+          respond(organization_id, invitation_id, "accept").then((accept) => {
+            expect(accept.status, "accept once verified").to.eq(200);
+            expect(accept.body.data?.invitation?.status).to.eq("accepted");
+          });
+          myRoleStatus(organization_id).should("eq", 200);
+          cy.logout();
+
+          loginAs(owner);
+          listInvitations(organization_id).then((invitations) => {
+            expect(invitations.find((i) => i.invitation_id === invitation_id)?.status).to.eq("accepted");
+          });
+          cy.delete_organization({ organization_id });
+        });
+      });
+    });
+  });
+
+  it("makes an unverified invitee by user id wait for verification before accepting", () => {
+    const organization_id = randomOrganizationId();
+    registerUser().then((invitee) => {
+      registerUser().then((owner) => {
+        loginAs(owner);
+        cy.create_organization_via_request({
+          organization_id,
+          name: `Unverified by uid ${organization_id}`,
         });
 
-        // By user id: created, and the owner is told the address is unverified.
-        invite(organization_id, { input_mode: "uid", identifier: squatter.uid }).then((response) => {
+        // Created, and the owner is told the invitee cannot accept yet. The
+        // invitee's address is not theirs to learn from a user id.
+        invite(organization_id, { input_mode: "uid", identifier: invitee.uid }).then((response) => {
           expect(response.status).to.eq(201);
           expect(response.body.success).to.eq(true);
-          expect(response.body.data?.invitee).to.deep.eq({
-            uid: squatter.uid,
-            email: squatter.email,
-            email_verified: false,
-          });
+          expect(response.body.data?.invitee).to.deep.eq({ uid: invitee.uid, email_verified: false });
           expect(response.body.message).to.be.a("string").and.include("has not verified");
+          expect(JSON.stringify(response.body), "no address by user id").to.not.include(invitee.email);
           const invitation_id = response.body.data?.invitation.invitation_id ?? "";
           expect(invitation_id).to.not.eq("");
 
           listInvitations(organization_id).then((invitations) => {
             const entry = invitations.find((i) => i.invitation_id === invitation_id);
             expect(entry?.status).to.eq("pending");
+            expect(entry?.invitee_uid).to.eq(invitee.uid);
             expect(entry?.invitee_email_verified, "listed as unverified").to.eq(false);
+            expect(entry).to.not.have.property("invitee_email");
           });
 
           // The unverified invitee cannot accept, and stays a non-member.
           cy.logout();
-          loginAs(squatter);
+          loginAs(invitee);
           respond(organization_id, invitation_id, "accept").then((accept) => {
             expect(accept.status, "accept while unverified").to.eq(403);
             expect(accept.body.success).to.eq(false);
             expect(accept.body.error).to.eq("email_verification_required");
           });
           myRoleStatus(organization_id).should("eq", 404);
-          cy.request<MyInvitationsResponseBody>("/api/me/invitations").then((response) => {
-            const pending = response.body.data?.invitations ?? [];
-            expect(
-              pending.some((i) => i.invitation_id === invitation_id),
-              "the invitation stays pending",
-            ).to.eq(true);
+          myPendingInvitationIds().then((ids) => {
+            expect(ids, "the invitation stays pending").to.include(invitation_id);
           });
 
           // Once the address is verified (proving the mailbox is theirs), the
           // same session may accept.
-          expectVerified(squatter.email);
+          expectVerified(invitee.email);
           respond(organization_id, invitation_id, "accept").then((accept) => {
             expect(accept.status, "accept once verified").to.eq(200);
             expect(accept.body.data?.invitation?.status).to.eq("accepted");
@@ -236,6 +293,7 @@ describe("Organization invitations and unverified e-mail addresses", () => {
             const entry = invitations.find((i) => i.invitation_id === invitation_id);
             expect(entry?.status).to.eq("accepted");
             expect(entry?.invitee_email_verified).to.eq(true);
+            expect(entry).to.not.have.property("invitee_email");
           });
           cy.delete_organization({ organization_id });
         });
@@ -243,7 +301,7 @@ describe("Organization invitations and unverified e-mail addresses", () => {
     });
   });
 
-  it("lets an unverified invitee decline, and invites them by e-mail once they verify", () => {
+  it("lets an unverified invitee by user id decline", () => {
     const organization_id = randomOrganizationId();
     registerUser().then((invitee) => {
       registerUser().then((owner) => {
@@ -264,19 +322,9 @@ describe("Organization invitations and unverified e-mail addresses", () => {
             expect(decline.body.data?.invitation?.status).to.eq("declined");
           });
           myRoleStatus(organization_id).should("eq", 404);
-          expectVerified(invitee.email);
           cy.logout();
 
-          // Verified now: the e-mail address names their account.
           loginAs(owner);
-          invite(organization_id, { input_mode: "email", identifier: invitee.email }).then((again) => {
-            expect(again.status, "invite by verified e-mail").to.eq(201);
-            expect(again.body.data?.invitee).to.deep.eq({
-              uid: invitee.uid,
-              email: invitee.email,
-              email_verified: true,
-            });
-          });
           cy.delete_organization({ organization_id });
         });
       });

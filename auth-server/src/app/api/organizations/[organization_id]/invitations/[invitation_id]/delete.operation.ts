@@ -2,9 +2,10 @@ import { z, requireAuth } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { OrganizationInvitation } from "@/lib/api/domain-schemas/organizations";
+import { toOrganizationInvitationResource } from "@/lib/api/domain-schemas/organization-invitation-resource";
 import { ErrorResponse, sessionErrorResponses, validationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
-import { lookupInvitation, revokeInvitation } from "@/lib/auth-db/organizations";
+import { invitationInviteeKind, lookupInvitation, revokeInvitation } from "@/lib/auth-db/organizations";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import { INVITATION_ROUTE, invitationParams, isOrganizationOwnerOrPlatformAdmin } from "./shared";
@@ -59,15 +60,28 @@ export const revokeOrganizationInvitation = defineOperation({
       if (!result.success) {
         return ctx.json(400, { success: false, message: result.message });
       }
+      // The invitee as the invitation names them. One made out to an
+      // address is revoked while no account answered it, so no account is
+      // recorded (or looked up) for it.
+      const identified_by = invitationInviteeKind(invitation);
       await recordAuditEvent(db, {
         event_type: "organization.invitation_revoked",
         actor: user,
-        subject: { uid: invitation.invitee_uid },
+        subject:
+          identified_by === "email" && invitation.invitee_email !== null
+            ? { email: invitation.invitee_email }
+            : invitation.invitee_uid !== null
+              ? { uid: invitation.invitee_uid }
+              : null,
         organization_id,
         request: ctx.request,
-        details: { invitation_id },
+        details: { invitation_id, invitee_identified_by: identified_by },
       });
-      return ctx.json(200, { success: true, message: result.message, data: { invitation: result.invitation } });
+      return ctx.json(200, {
+        success: true,
+        message: result.message,
+        data: { invitation: result.invitation ? toOrganizationInvitationResource(result.invitation) : undefined },
+      });
     } catch (e: unknown) {
       await captureServerException(db, e, {
         op_name: "DELETE_revoke_invitation_handler.revokeInvitation",

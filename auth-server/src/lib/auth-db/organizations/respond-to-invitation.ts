@@ -1,7 +1,9 @@
-import type { Kysely, Transaction } from "@schemavaults/dbh";
+import type { Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "../auth-database-types";
 import type { OrganizationInvitationDefinition, OrganizationInvitationStatus } from "./organization-invitation-definition";
+import { mayRespondToInvitation, type InvitationResponder } from "./invitation-invitee";
 import { lookupInvitation } from "./lookup-invitation";
+import { revokeSupersededOrganizationInvitations } from "./revoke-superseded-organization-invitations";
 
 export type InvitationResponseAction = "accept" | "decline";
 
@@ -11,16 +13,27 @@ export interface RespondToInvitationResult {
   invitation?: OrganizationInvitationDefinition;
 }
 
+/**
+ * Accepts or declines an invitation as `responder`, inside the caller's
+ * transaction.
+ *
+ * The answer binds the invitation to the responder's account
+ * (`invitee_uid`), which an invitation made out to an e-mail address does
+ * not have until then. Accepting adds the membership, unless the account
+ * already holds one in the organization, and revokes the organization's
+ * other pending invitations of the same account (one by user id and one by
+ * e-mail address can both be pending).
+ */
 export async function respondToInvitation(
-  db: Kysely<AuthDatabase> | Transaction<AuthDatabase>,
+  db: Transaction<AuthDatabase>,
   invitation_id: string,
-  invitee_uid: string,
+  responder: InvitationResponder,
   action: InvitationResponseAction,
   debug: boolean = false
 ): Promise<RespondToInvitationResult> {
   if (debug) {
     console.log(
-      `[respondToInvitation] User ${invitee_uid} responding to invitation ${invitation_id} with action: ${action}`
+      `[respondToInvitation] User ${responder.uid} responding to invitation ${invitation_id} with action: ${action}`
     );
   }
 
@@ -35,7 +48,7 @@ export async function respondToInvitation(
   }
 
   // Verify the invitee is the one responding
-  if (invitation.invitee_uid !== invitee_uid) {
+  if (!mayRespondToInvitation(invitation, responder)) {
     return {
       success: false,
       message: "You are not authorized to respond to this invitation",
@@ -58,6 +71,7 @@ export async function respondToInvitation(
       .updateTable("organization_invitations")
       .set({ status: "expired", responded_at: now })
       .where("invitation_id", "=", invitation_id)
+      .where("status", "=", "pending")
       .execute();
 
     return {
@@ -75,7 +89,7 @@ export async function respondToInvitation(
     // add a second membership row.
     const updateResult = await db
       .updateTable("organization_invitations")
-      .set({ status: newStatus, responded_at: now })
+      .set({ status: newStatus, responded_at: now, invitee_uid: responder.uid })
       .where("invitation_id", "=", invitation_id)
       .where("status", "=", "pending")
       .executeTakeFirst();
@@ -89,27 +103,45 @@ export async function respondToInvitation(
 
     // If accepting, create the membership
     if (action === "accept") {
-      const membership_declaration_id = crypto.randomUUID();
-      await db
-        .insertInto("organization_membership_roles")
-        .values({
-          membership_declaration_id,
-          organization_id: invitation.organization_id,
-          uid: invitee_uid,
-          role: "member",
-          created_at: now,
-        })
-        .executeTakeFirstOrThrow();
+      await revokeSupersededOrganizationInvitations(db, {
+        organization_id: invitation.organization_id,
+        uid: responder.uid,
+        email: responder.email,
+        except_invitation_id: invitation_id,
+        now,
+      });
 
-      if (debug) {
-        console.log(
-          `[respondToInvitation] Created membership for user ${invitee_uid} in org ${invitation.organization_id}`
-        );
+      const existingMembership = await db
+        .selectFrom("organization_membership_roles")
+        .where("organization_id", "=", invitation.organization_id)
+        .where("uid", "=", responder.uid)
+        .select("membership_declaration_id")
+        .executeTakeFirst();
+
+      if (!existingMembership) {
+        const membership_declaration_id = crypto.randomUUID();
+        await db
+          .insertInto("organization_membership_roles")
+          .values({
+            membership_declaration_id,
+            organization_id: invitation.organization_id,
+            uid: responder.uid,
+            role: "member",
+            created_at: now,
+          })
+          .executeTakeFirstOrThrow();
+
+        if (debug) {
+          console.log(
+            `[respondToInvitation] Created membership for user ${responder.uid} in org ${invitation.organization_id}`
+          );
+        }
       }
     }
 
     const updatedInvitation: OrganizationInvitationDefinition = {
       ...invitation,
+      invitee_uid: responder.uid,
       status: newStatus,
       responded_at: now,
     };
@@ -129,7 +161,7 @@ export async function respondToInvitation(
     };
   } catch (e: unknown) {
     console.error("[respondToInvitation] Failed to respond to invitation:", e);
-    throw new Error("Failed to respond to invitation");
+    throw new Error("Failed to respond to invitation", { cause: e });
   }
 }
 

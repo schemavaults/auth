@@ -3,17 +3,36 @@ import { z, requireAuth } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { OrganizationInvitation, organizationIdParams } from "@/lib/api/domain-schemas/organizations";
-import { ErrorResponse, sessionErrorResponses, validationErrorResponse } from "@/lib/api/schemas";
+import { toOrganizationInvitationResource } from "@/lib/api/domain-schemas/organization-invitation-resource";
+import {
+  ErrorResponse,
+  RateLimitedResponse,
+  sessionErrorResponses,
+  validationErrorResponse,
+} from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
 import {
-  OrganizationsRegistry,
+  PendingOrganizationInvitationExistsError,
   createOrganizationInvitation,
-  listOrganizationInvitations,
+  hasOrganizationMembershipRow,
+  hasPendingOrganizationInvitation,
+  inviteeByEmail,
+  type InvitationInvitee,
+  type OrganizationInvitationDefinition,
 } from "@/lib/auth-db/organizations";
-import { getUserByEmail, getUserByUID, type UserDocument } from "@/lib/auth-db/users";
+import { getUserByUID, type UserDocument } from "@/lib/auth-db/users";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
-import { sendTeamInvitationEmail } from "@/lib/mail/send-team-invitation-emails";
+import { sendTeamInvitationEmailAfterResponse } from "@/lib/mail/send-team-invitation-email-after-response";
+import {
+  ORGANIZATION_INVITATION_INVITEE_EMAIL_RATE_LIMIT,
+  ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT,
+  ORGANIZATION_INVITATION_INVITER_RATE_LIMIT,
+  ORGANIZATION_INVITATION_ORGANIZATION_RATE_LIMIT,
+  checkRateLimit,
+  checkRateLimits,
+  rateLimitResponse,
+} from "@/lib/rate-limit";
 import { INVITATIONS_ROUTE, isOrganizationOwnerOrPlatformAdmin } from "./shared";
 
 // Schema for invitation request body (organization_id comes from URL)
@@ -43,21 +62,36 @@ const CreateOrganizationInvitationRequest = z
 
 const InvitedUser = z
   .object({
-    uid: z.guid().openapi({ description: "The invitee's user id" }),
-    email: z.email().openapi({ description: "The invitee's e-mail address" }),
-    email_verified: z.boolean().openapi({
+    uid: z.guid().optional().openapi({
+      description: "The invitee's user id. Only when the invitation was made out to a user id.",
+    }),
+    email: z.email().optional().openapi({
       description:
-        "Whether the invitee verified their e-mail address. Always true when invited by e-mail; an invitee invited by user id with an unverified address cannot accept until they verify it.",
+        "The address the invitation was made out to, lowercased. Only when it was made out to an e-mail address: the address of an account invited by user id is never returned.",
+    }),
+    email_verified: z.boolean().optional().openapi({
+      description:
+        "Whether the invitee verified their e-mail address; they cannot accept until they do. Only when the invitation was made out to a user id: nothing is said about the account behind an invited address, not even whether there is one.",
     }),
   })
   .openapi("InvitedUser");
+
+const BUDGETS: string = [
+  `${ORGANIZATION_INVITATION_INVITER_RATE_LIMIT.maxAttempts} requests an hour per inviter`,
+  `${ORGANIZATION_INVITATION_ORGANIZATION_RATE_LIMIT.maxAttempts} an hour per organization`,
+  `${ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT.maxAttempts} invitations a day per invitee (per user id, and separately per e-mail address whether or not an account holds it)`,
+].join(", ");
 
 export const createOrganizationInvitationOperation = defineOperation({
   method: "post",
   path: INVITATIONS_ROUTE,
   summary: "Invite a user to an organization",
   description:
-    "Creates a pending invitation for an existing user (looked up by e-mail address or user id) and e-mails them. Organization owners and platform administrators only. Refused when the user is already a member or already has a pending invitation, and, when looked up by e-mail address, while the account has not verified that address (`error: email_not_verified`): anyone can register an address they do not own, so an unverified address does not say whose account it is. An invitee invited by user id whose address is unverified cannot accept until they verify it (`invitee.email_verified` in the response).",
+    "Creates a pending invitation, made out either to a user id or to an e-mail address. Organization owners and platform administrators only.\n\n" +
+    "**By e-mail address** (`input_mode: email`) the invitation is made out to the address itself and the answer is the same whether or not an account is registered with it: the invitation is created, listed and revocable either way, and nothing about an account (its existence, its user id, whether its address is verified) is returned. The account that holds the address as its *verified* e-mail address is e-mailed and may accept or decline; if there is none yet, the invitation waits for whoever registers and verifies the address before it expires. An account that registered the address without verifying it never sees the invitation: anyone can register an address they do not own.\n\n" +
+    "**By user id** (`input_mode: uid`) the invitation is made out to that account, which is e-mailed. The account's e-mail address is never returned; `invitee.email_verified` says whether the invitee can accept yet (accepting requires a verified address).\n\n" +
+    "Refused with 409 when the invitee already is a member (as the member list shows) or already has a pending invitation made out the same way. " +
+    `Rate limited: ${BUDGETS}. The invitee budgets count invitations sent, so revoking an invitation and sending it again spends them too.`,
   tags: [API_TAGS.organizations],
   auth: requireAuth({
     schemes: sessionSchemes,
@@ -69,7 +103,8 @@ export const createOrganizationInvitationOperation = defineOperation({
   },
   responses: {
     201: {
-      description: "The invitation was created",
+      description:
+        "The invitation was created. For an invitation by e-mail address this says nothing about whether an account holds the address.",
       schema: z.object({
         success: z.literal(true),
         message: z.string(),
@@ -78,11 +113,15 @@ export const createOrganizationInvitationOperation = defineOperation({
     },
     ...validationErrorResponse,
     ...sessionErrorResponses,
-    404: { description: "No user matches the identifier", schema: ErrorResponse },
+    404: { description: "No user has that user id (`input_mode: uid` only)", schema: ErrorResponse },
     409: {
       description:
-        "The user is already a member, already has a pending invitation, or was looked up by an e-mail address they have not verified (`error: email_not_verified`)",
+        "The invitee is already a member of the organization, or already has a pending invitation made out the same way",
       schema: ErrorResponse,
+    },
+    429: {
+      description: `Too many invitations: ${BUDGETS}`,
+      schema: RateLimitedResponse,
     },
     500: { description: "Failed to create the invitation", schema: ErrorResponse },
   },
@@ -97,10 +136,52 @@ export const createOrganizationInvitationOperation = defineOperation({
       return ctx.json(403, { success: false, message: "Only organization owners can invite members" });
     }
 
-    // Look up the invitee
-    let invitee: UserDocument | null;
+    // Only now, so that a caller who may not invite cannot spend the
+    // organization's budget. The inviter's own budget first: a request
+    // refused for the organization still costs them.
+    const refused = await checkRateLimits(redis.client, [
+      { config: ORGANIZATION_INVITATION_INVITER_RATE_LIMIT, identifiers: { uid: user.uid } },
+      { config: ORGANIZATION_INVITATION_ORGANIZATION_RATE_LIMIT, identifiers: { organization_id } },
+    ]);
+    if (refused) {
+      return rateLimitResponse(refused);
+    }
+
+    // An invitation by user id is made out to that account. One by e-mail
+    // address is made out to the address, and from here on must do the
+    // same work and give the same answer whether or not an account holds
+    // it: no account is looked up before the response (see
+    // sendTeamInvitationEmailAfterResponse()).
+    let invitee: InvitationInvitee;
+    let invitedAccount: UserDocument | null = null;
     try {
-      invitee = input_mode === "email" ? await getUserByEmail(db, identifier) : await getUserByUID(db, identifier);
+      if (input_mode === "uid") {
+        invitedAccount = await getUserByUID(db, identifier);
+        if (!invitedAccount) {
+          return ctx.json(404, { success: false, message: "No user found with that ID" });
+        }
+        invitee = { kind: "uid", uid: invitedAccount.uid };
+      } else {
+        invitee = inviteeByEmail(identifier);
+      }
+
+      // Neither refusal tells the inviter anything new: the member list
+      // shows every member's user id and e-mail address, and the
+      // invitation list shows every pending invitation the way it was made
+      // out. (A pending invitation of the same person made out the other
+      // way does not count, or the 409 would link an address to a user id.)
+      if (await hasOrganizationMembershipRow(db, organization_id, invitee)) {
+        return ctx.json(409, { success: false, message: "User is already a member of this organization" });
+      }
+      if (await hasPendingOrganizationInvitation(db, organization_id, invitee)) {
+        return ctx.json(409, {
+          success: false,
+          message:
+            invitee.kind === "email"
+              ? "There is already a pending invitation for this email address"
+              : "There is already a pending invitation for this user",
+        });
+      }
     } catch (e: unknown) {
       await captureServerException(db, e, {
         op_name: "POST_create_invitation_handler.lookupInvitee",
@@ -110,88 +191,71 @@ export const createOrganizationInvitationOperation = defineOperation({
       });
       return ctx.json(500, { success: false, message: "Failed to lookup user" });
     }
-    if (!invitee) {
-      return ctx.json(404, {
-        success: false,
-        message: input_mode === "email" ? "No user found with that email address" : "No user found with that ID",
-      });
-    }
-    const invitee_uid: string = invitee.uid;
-    const invitee_email_verified: boolean = invitee.email_verified === true;
 
-    // Check if user is already a member
-    const registry = new OrganizationsRegistry(db);
-    const inviteeMemberships = await registry.listUserOrganizationMembershipIds(invitee_uid, false);
-    if (inviteeMemberships.includes(organization_id)) {
-      return ctx.json(409, { success: false, message: "User is already a member of this organization" });
+    // One e-mail per invitation created, so this bounds the mail an
+    // invitee gets from every organization together, also across revoke
+    // and re-invite. By address it is counted for the address whether or
+    // not an account holds it; the two budgets are separate on purpose
+    // (see the configs).
+    const inviteeLimit = await (invitee.kind === "uid"
+      ? checkRateLimit(redis.client, ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT, { uid: invitee.uid })
+      : checkRateLimit(redis.client, ORGANIZATION_INVITATION_INVITEE_EMAIL_RATE_LIMIT, { email: invitee.email }));
+    if (!inviteeLimit.allowed) {
+      return rateLimitResponse(inviteeLimit);
     }
 
-    // Check if there's already a pending invitation
-    const existingInvitations = await listOrganizationInvitations(db, organization_id, { status: "pending" });
-    const existingInvitation = existingInvitations.find((inv) => inv.invitee_uid === invitee_uid);
-    if (existingInvitation) {
-      return ctx.json(409, { success: false, message: "There is already a pending invitation for this user" });
-    }
-
-    // Anyone can register an address they do not own and never verify it,
-    // so an unverified address does not say whose account it is: inviting
-    // "alice@example.com" must not reach a squatter's account. Accepting
-    // requires a verified address too (PATCH .../{invitation_id}), which
-    // also covers invitations by user id.
-    if (input_mode === "email" && !invitee_email_verified) {
-      return ctx.json(409, {
-        success: false,
-        error: "email_not_verified",
-        message: `The account registered as ${invitee.email} has not verified that e-mail address, so it may not belong to the person who owns it. Ask them to verify their address (with the link e-mailed to them when they registered, or a new one from the banner shown when they sign in), then invite them again.`,
-      });
-    }
-
-    // Create the invitation
+    let invitation: OrganizationInvitationDefinition;
     try {
-      const invitation = await createOrganizationInvitation(db, {
-        organization_id,
-        inviter_uid: user.uid,
-        invitee_uid,
-      });
-
-      try {
-        await sendTeamInvitationEmail({ db, redis, organization_id, inviter_uid: user.uid, invitee_uid });
-      } catch (emailError: unknown) {
-        await captureServerException(db, emailError, {
-          op_name: "POST_create_invitation_handler.sendTeamInvitationEmail",
-          route: INVITATIONS_ROUTE,
-          uid: user.uid,
-          context: { organization_id, invitee_uid, nonFatal: true },
-        });
-      }
-
-      await recordAuditEvent(db, {
-        event_type: "organization.invitation_sent",
-        actor: user,
-        subject: { uid: invitee_uid },
-        organization_id,
-        request: ctx.request,
-        details: { invitation_id: invitation.invitation_id },
-      });
-
-      return ctx.json(201, {
-        success: true,
-        message: invitee_email_verified
-          ? "Invitation created successfully"
-          : `Invitation created. ${invitee.email} has not verified their e-mail address yet and cannot accept until they do.`,
-        data: {
-          invitation,
-          invitee: { uid: invitee_uid, email: invitee.email, email_verified: invitee_email_verified },
-        },
-      });
+      invitation = await createOrganizationInvitation(db, { organization_id, inviter_uid: user.uid, invitee });
     } catch (e: unknown) {
+      if (e instanceof PendingOrganizationInvitationExistsError) {
+        // Lost a race with another request for the same invitee.
+        return ctx.json(409, { success: false, message: "There is already a pending invitation for this invitee" });
+      }
       await captureServerException(db, e, {
         op_name: "POST_create_invitation_handler.createOrganizationInvitation",
         route: INVITATIONS_ROUTE,
         uid: user.uid,
-        context: { organization_id, invitee_uid },
+        context: { organization_id, input_mode },
       });
       return ctx.json(500, { success: false, message: "Failed to create invitation" });
     }
+
+    await recordAuditEvent(db, {
+      event_type: "organization.invitation_sent",
+      actor: user,
+      subject: invitee.kind === "uid" ? { uid: invitee.uid, email: invitedAccount?.email } : { email: invitee.email },
+      organization_id,
+      request: ctx.request,
+      details: { invitation_id: invitation.invitation_id, invitee_identified_by: invitee.kind },
+    });
+
+    sendTeamInvitationEmailAfterResponse({
+      organization_id,
+      inviter_uid: user.uid,
+      invitee,
+      invitation_id: invitation.invitation_id,
+      route: INVITATIONS_ROUTE,
+    });
+
+    if (invitee.kind === "email") {
+      return ctx.json(201, {
+        success: true,
+        message: `Invitation created for ${invitee.email}. If that is the verified e-mail address of an account, the invitation was e-mailed to it; otherwise it waits for them to register and verify that address.`,
+        data: { invitation: toOrganizationInvitationResource(invitation), invitee: { email: invitee.email } },
+      });
+    }
+
+    const invitee_email_verified: boolean = invitedAccount?.email_verified === true;
+    return ctx.json(201, {
+      success: true,
+      message: invitee_email_verified
+        ? "Invitation created successfully"
+        : "Invitation created. This user has not verified their e-mail address yet and cannot accept until they do.",
+      data: {
+        invitation: toOrganizationInvitationResource(invitation),
+        invitee: { uid: invitee.uid, email_verified: invitee_email_verified },
+      },
+    });
   },
 });

@@ -16,6 +16,7 @@ describe("buildRateLimitKey", () => {
     expect(buildRateLimitKey(config("uid"), { uid: "u-1" })).toBe("rl:test:u-1");
     expect(buildRateLimitKey(config("ip+uid"), { ip: "203.0.113.7", uid: "u-1" })).toBe("rl:test:203.0.113.7:u-1");
     expect(buildRateLimitKey(config("client_app_id"), { client_app_id: "my-app" })).toBe("rl:test:my-app");
+    expect(buildRateLimitKey(config("organization_id"), { organization_id: "acme-inc" })).toBe("rl:test:acme-inc");
   });
 
   test("counts the spellings of one e-mail address in one bucket", () => {
@@ -49,5 +50,6 @@ describe("buildRateLimitKey", () => {
     expect(() => buildRateLimitKey(config("ip+email"), { ip: "203.0.113.7" })).toThrow("requires email");
     expect(() => buildRateLimitKey(config("uid"), { ip: "203.0.113.7" })).toThrow("requires uid");
     expect(() => buildRateLimitKey(config("client_app_id"), {})).toThrow("requires client_app_id");
+    expect(() => buildRateLimitKey(config("organization_id"), { uid: "u-1" })).toThrow("requires organization_id");
   });
 });

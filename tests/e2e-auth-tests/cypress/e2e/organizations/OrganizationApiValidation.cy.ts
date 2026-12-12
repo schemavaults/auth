@@ -275,7 +275,7 @@ describe("Organization API validation", () => {
   });
 
   describe("POST /api/organizations/:organization_id/invitations", () => {
-    it("validates the body, resolves invitees by uid, and 404s unknown identifiers", () => {
+    it("validates the body, resolves invitees by uid, and 404s unknown user ids only", () => {
       const organization_id = randomOrgId();
       registerUser().then((invitee) => {
         cy.create_and_login_as_superuser_via_request().then((ok: boolean) => {
@@ -311,7 +311,9 @@ describe("Organization API validation", () => {
             },
             failOnStatusCode: false,
           }).then((response) => {
-            expect(response.status, "unknown email").to.eq(404);
+            // An address is invited the same way whether or not an account
+            // holds it (organizations/InvitationAccountEnumeration.cy.ts).
+            expect(response.status, "unknown email").to.eq(201);
           });
           cy.request<ApiResponseBody>({
             method: "POST",

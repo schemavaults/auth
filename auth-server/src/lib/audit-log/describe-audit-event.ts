@@ -71,7 +71,10 @@ function isViewer(party: AuditLogParty | null, viewer_uid: string | undefined): 
 function nameOf(party: AuditLogParty | null, viewer_uid: string | undefined, fallback: string): string {
   if (party === null) return fallback;
   if (isViewer(party, viewer_uid)) return "you";
-  return party.email ?? "a deleted user";
+  if (party.email !== null) return party.email;
+  // Known by user id alone: the invitee of an invitation made out to a
+  // user id, whose address is not shown to the inviting organization.
+  return party.uid !== null ? `the user with id ${party.uid}` : "a deleted user";
 }
 
 /** Starts a sentence with `text`; an e-mail address is left as it is written. */

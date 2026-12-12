@@ -22,6 +22,7 @@ Call `recordAuditEvent(db, { event_type, actor, subject, organization_id, client
 - It never throws: a failed insert is captured to the ERRORS table (`op_name: "recordAuditEvent"`) and the action still succeeds. Always `await` it, because the request's database handle is released once the response is produced.
 - `request` is anything with `headers`: `ctx.request` in an operation handler, the `NextRequest` in the legacy `handle_*.ts` handlers. The address comes from `extractClientIp()`.
 - Pass a party's `email` when it is at hand (`actor: user` works for `ctx.auth.user`); otherwise it is looked up.
+- A party may be an e-mail address without an account (`subject: { email }`): an invitation made out to an address names nobody's account, and no account is looked up for it. Such a row is in no user's own log.
 - Do not pass a transaction that may still roll back, unless the event should roll back with it.
 - Never put secrets, codes or tokens in `details`.
 - `ip_address` only ever holds a syntactically valid IPv4 / IPv6 address (`normalizeClientIp()` in `client-ip.ts`); anything else in the proxy headers is stored as NULL. Where no proxy overwrites `X-Real-IP` / `X-Forwarded-For`, they are whatever the caller sent, and the value is later shown to the account's owner.
@@ -47,6 +48,7 @@ Call `recordAuditEvent(db, { event_type, actor, subject, organization_id, client
 
 - Both take `limit` (default 25, at most 100), `cursor` (the previous page's `next_cursor`) and `event_type`. Rows are ordered newest first by `(created_at, audit_event_id)`.
 - `toAuditLogEntry()` in `to-audit-log-entry.ts` applies the redaction rule; the address of a request belongs to the person who made it, so never return it to anyone else.
+- It also redacts the invitee of an invitation (`invitee-redaction.ts`). The invitation events record how the invitation named its invitee in `details.invitee_identified_by` (`"uid"` or `"email"`; rows without it count as `"uid"`), and everyone but the invitee themselves sees that half only: a user id without the account's e-mail address, or an address without a user id. This covers the invitee as subject of `organization.invitation_sent` / `invitation_revoked` and as actor and subject of `invitation_declined`, in the organization's log and in the inviter's own. `invitation_accepted` is not redacted: the member list shows a member's user id and address to the same people. Give any new event about an invitee the same treatment (`INVITEE_ROLES`).
 - The pages (`src/app/(client)/(authenticated)/account/audit-log/`, `.../orgs/[organization_id]/audit-log/`) preload the first page with `loadFirstAuditLogPage()` and render `AuditLogCard` (`src/components/AuditLog/`), which loads older pages with `useSWRInfinite`. The organization page repeats the endpoint's owner / administrator check.
 
 ## Deleted users and organizations
@@ -59,7 +61,7 @@ Both are handled by triggers in the migration, so every deletion path is covered
 ## Tests
 
 - Unit: `src/lib/audit-log/*.test.ts` (row building, redaction, cursors, wording).
-- E2E: `organizations/AuditLogApi.cy.ts` (who may read, redaction, pagination, the reused organization id) and `account/AccountAuditLogPage.cy.ts`.
+- E2E: `organizations/AuditLogApi.cy.ts` (who may read, redaction, pagination, the reused organization id), `organizations/InvitationAccountEnumeration.cy.ts` (invitation events name the invitee only as the invitation did) and `account/AccountAuditLogPage.cy.ts`.
 
 ### Service accounts in an organization's log
 

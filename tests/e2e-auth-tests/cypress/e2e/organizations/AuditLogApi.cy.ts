@@ -10,6 +10,9 @@
 //   - that the same events appear in the log of each user they name, and
 //     that the address and User-Agent of a request are only returned to the
 //     user who made it (never in the organization's log),
+//   - that the invitee of an invitation by user id is named by user id only
+//     in the organization's log (their e-mail address is theirs to share),
+//     while their own log names them in full,
 //   - pagination by cursor, the event_type filter, and the 400 for a bad
 //     cursor or limit,
 //   - that an organization created with the id of a deleted one does not see
@@ -117,7 +120,11 @@ describe("Audit log API", () => {
           cy.request<{ data: { invitation: { invitation_id: string } } }>({
             method: "POST",
             url: `/api/organizations/${organization_id}/invitations`,
-            body: { input_mode: "email", identifier: member.email },
+            // By user id: the event names the account, so it is in the
+            // invitee's own log too. (An invitation made out to an e-mail
+            // address names the address only, see
+            // InvitationAccountEnumeration.cy.ts.)
+            body: { input_mode: "uid", identifier: member.uid },
           }).then((invited) => {
             expect(invited.status).to.eq(201);
             const invitation_id: string = invited.body.data.invitation.invitation_id;
@@ -203,12 +210,20 @@ describe("Audit log API", () => {
                 expect(entry.ip_address, "organization logs carry no address").to.eq(null);
                 expect(entry.user_agent, "organization logs carry no User-Agent").to.eq(null);
               }
-              const [role_changed, accepted, , created] = entries;
+              const [role_changed, accepted, sent, created] = entries;
               expect(role_changed?.actor?.email).to.eq(owner.email);
               expect(role_changed?.subject?.email).to.eq(member.email);
               expect(role_changed?.details).to.deep.eq({ role: "owner" });
               expect(accepted?.actor?.email).to.eq(member.email);
-              expect(accepted?.details).to.deep.eq({ invitation_id });
+              expect(accepted?.details).to.deep.eq({ invitation_id, invitee_identified_by: "uid" });
+              // Invited by user id: the organization's log does not add the
+              // invitee's address to what the inviter already knew.
+              expect(sent?.actor).to.deep.eq({ uid: owner.uid, email: owner.email });
+              expect(sent?.subject, "invitee of an invitation by user id").to.deep.eq({
+                uid: member.uid,
+                email: null,
+              });
+              expect(sent?.details).to.deep.eq({ invitation_id, invitee_identified_by: "uid" });
               expect(created?.actor?.uid).to.eq(owner.uid);
               expect(created?.subject).to.eq(null);
             });

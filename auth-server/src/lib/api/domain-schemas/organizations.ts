@@ -27,18 +27,36 @@ export const OrganizationMembershipRole = withOpenApi(organizationMembershipRole
   example: "member",
 });
 
-/** An organization invitation row (`OrganizationInvitationDefinition`). */
-export const OrganizationInvitation = withOpenApi(organizationInvitationSchema, "OrganizationInvitation", {
-  description: "An invitation for a user to join an organization.",
-});
+const INVITEE_UID_DESCRIPTION =
+  "The invited account. Only on an invitation made out to a user id; an invitation made out to an e-mail address never says which account, if any, holds the address.";
+const INVITEE_EMAIL_DESCRIPTION =
+  "The address the invitation was made out to, as the inviter wrote it (lowercased). Only on an invitation made out to an e-mail address; the address of an account invited by user id is never returned.";
 
-/** An invitation as listed for organization owners: joined with both parties' e-mail addresses. */
+/**
+ * An organization invitation as the API returns it (built by
+ * `toOrganizationInvitationResource()`): it names its invitee by
+ * `invitee_uid` or by `invitee_email`, whichever it was made out to.
+ */
+export const OrganizationInvitation = withOpenApi(
+  organizationInvitationSchema.extend({
+    invitee_uid: z.guid().optional().openapi({ description: INVITEE_UID_DESCRIPTION }),
+    invitee_email: z.email().optional().openapi({ description: INVITEE_EMAIL_DESCRIPTION }),
+  }),
+  "OrganizationInvitation",
+  {
+    description:
+      "An invitation to join an organization, made out either to a user id (`invitee_uid`) or to an e-mail address (`invitee_email`). Exactly one of the two is present.",
+  },
+);
+
+/** An invitation as listed for organization owners (built by `toOrganizationInvitationListEntry()`). */
 export const OrganizationInvitationListEntry = organizationInvitationSchema
   .extend({
-    invitee_email: z.email().openapi({ description: "E-mail address of the invited user" }),
-    invitee_email_verified: z.boolean().openapi({
+    invitee_uid: z.guid().optional().openapi({ description: INVITEE_UID_DESCRIPTION }),
+    invitee_email: z.email().optional().openapi({ description: INVITEE_EMAIL_DESCRIPTION }),
+    invitee_email_verified: z.boolean().optional().openapi({
       description:
-        "Whether the invited user verified their e-mail address. An invitee whose address is unverified cannot accept the invitation until they verify it.",
+        "Whether the invited account verified its e-mail address: an invitee whose address is unverified cannot accept until they verify it. Only on an invitation made out to a user id; whether an account holds an invited address is not disclosed.",
     }),
     inviter_email: z.email().openapi({ description: "E-mail address of the inviting user" }),
   })
