@@ -1,8 +1,9 @@
-// Verifies that GET /api/me/invitations only returns invitations whose
-// invitee_uid matches the authenticated caller. The handler
-// (auth-server/src/app/api/me/invitations/route.ts) delegates to
-// listUserPendingInvitations() which filters rows by `invitee_uid = uid`,
-// `status = "pending"` and `expires_at > now`. If that filter ever
+// Verifies that GET /api/me/invitations only returns the caller's own
+// invitations. The handler
+// (auth-server/src/app/api/me/invitations/operation.ts) delegates to
+// listUserPendingInvitations() which keeps the rows made out to the
+// caller's user id or to their verified e-mail address (this spec invites
+// by address), with `status = "pending"` and `expires_at > now`. If that filter ever
 // regressed — e.g. a JOIN dropped the predicate, or the route stopped
 // scoping by `user.uid` — a logged-in user would see invitations
 // addressed to other accounts, which is a meaningful information-leak.
@@ -36,7 +37,7 @@ interface CreateInvitationResponseBody {
     invitation: {
       invitation_id: string;
       organization_id: string;
-      invitee_uid: string;
+      invitee_email?: string;
     };
   };
 }
@@ -53,8 +54,9 @@ describe("GET /api/me/invitations isolation", () => {
 
       cy.generate_random_test_user_credentials().then((inviteeCredentials) => {
         cy.generate_random_test_user_credentials().then((bystanderCredentials) => {
-          // 1. Create the invitee account so the invitation lookup-by-email
-          //    can resolve a uid.
+          // 1. Create the invitee account (its address is verified below:
+          //    only the verified holder of an invited address sees the
+          //    invitation).
           cy.create_and_login_as_regular_user_via_request(inviteeCredentials).then(
             (createdInvitee: boolean) => {
               expect(createdInvitee, "invitee registration should succeed").to.be

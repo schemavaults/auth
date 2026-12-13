@@ -2,6 +2,7 @@ import { z, requireAuth } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { OrganizationInvitationListEntry, organizationIdParams } from "@/lib/api/domain-schemas/organizations";
+import { toOrganizationInvitationListEntry } from "@/lib/api/domain-schemas/organization-invitation-resource";
 import { ErrorResponse, sessionErrorResponses, validationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
 import { listOrganizationInvitations } from "@/lib/auth-db/organizations";
@@ -13,7 +14,7 @@ export const listOrganizationInvitationsOperation = defineOperation({
   path: INVITATIONS_ROUTE,
   summary: "List an organization's invitations",
   description:
-    "Lists every invitation of the organization (pending, accepted, declined, revoked and expired) with the inviter's and invitee's e-mail addresses. Organization owners and platform administrators only.",
+    "Lists every invitation of the organization (pending, accepted, declined, revoked and expired) with the inviter's e-mail address. Each entry names its invitee the way the invitation was made out: by `invitee_email` (the address the inviter wrote) or by `invitee_uid`, never both, so the list tells neither which accounts hold the invited addresses nor the addresses of the invited user ids. An invitation by e-mail address is listed as pending whether or not an account holds the address; its status only changes when someone accepts, declines or revokes it. Organization owners and platform administrators only.",
   tags: [API_TAGS.organizations],
   auth: requireAuth({
     schemes: sessionSchemes,
@@ -48,7 +49,7 @@ export const listOrganizationInvitationsOperation = defineOperation({
       return ctx.json(200, {
         success: true,
         message: "Successfully listed organization invitations",
-        data: { invitations },
+        data: { invitations: invitations.map(toOrganizationInvitationListEntry) },
       });
     } catch (e: unknown) {
       await captureServerException(db, e, {

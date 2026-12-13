@@ -8,11 +8,15 @@ import { extractClientIp } from "@/lib/rate-limit/extractClientIp";
 import { normalizeClientIp } from "./client-ip";
 import { MAX_AUDIT_EVENT_USER_AGENT_LENGTH, type AuditEventType } from "./event-types";
 
-/** A user an event names. Pass the e-mail when it is at hand: it saves a lookup. */
-export interface AuditEventParty {
-  uid: string;
-  email?: string | null;
-}
+/**
+ * A user an event names. Pass the e-mail when it is at hand: it saves a
+ * lookup. A party known by e-mail address alone (the invitee of an
+ * invitation made out to an address, which may belong to no account)
+ * comes without a uid; such an event is in no user's own log.
+ */
+export type AuditEventParty =
+  | { uid: string; email?: string | null }
+  | { uid?: null; email: string };
 
 export interface RecordAuditEventOptions {
   event_type: AuditEventType;
@@ -54,6 +58,12 @@ export function buildAuditEventRow(
 ): NewAuditEventRow {
   const party = (p: AuditEventParty | null | undefined): { uid: string | null; email: string | null } => {
     if (!p) return { uid: null, email: null };
+    if (p.uid === undefined || p.uid === null) {
+      if (typeof p.email !== "string" || p.email.length === 0) {
+        throw new TypeError("Invalid audit event party: expected a uid or an e-mail address");
+      }
+      return { uid: null, email: p.email };
+    }
     if (!isValidUuid(p.uid)) {
       throw new TypeError("Invalid audit event party: expected a valid uid");
     }
@@ -85,7 +95,9 @@ async function lookUpMissingEmails(
   options: RecordAuditEventOptions,
 ): Promise<ReadonlyMap<string, string>> {
   const known = new Map<string, string>();
-  const parties = [options.actor, options.subject].filter((p): p is AuditEventParty => !!p);
+  const parties = [options.actor, options.subject].filter(
+    (p): p is Extract<AuditEventParty, { uid: string }> => !!p && typeof p.uid === "string",
+  );
   for (const p of parties) {
     if (typeof p.email === "string") known.set(p.uid, p.email);
   }
@@ -118,7 +130,7 @@ export async function recordAuditEvent(
   } catch (e: unknown) {
     await captureServerException(db, e, {
       op_name: "recordAuditEvent",
-      uid: options.actor?.uid ?? options.subject?.uid,
+      uid: options.actor?.uid ?? options.subject?.uid ?? undefined,
       context: {
         event_type: options.event_type,
         organization_id: options.organization_id ?? null,

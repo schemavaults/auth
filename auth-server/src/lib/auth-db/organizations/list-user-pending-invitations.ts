@@ -2,6 +2,8 @@ import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "../auth-database-types";
 import type { OrganizationID } from "@schemavaults/auth-common";
 import type { OrganizationInvitationStatus } from "./organization-invitation-definition";
+import { claimableInvitationAddress } from "./invitation-invitee";
+import { loadInvitationResponder } from "./load-invitation-responder";
 
 export interface UserPendingInvitation {
   invitation_id: string;
@@ -14,6 +16,13 @@ export interface UserPendingInvitation {
   expires_at: number;
 }
 
+/**
+ * The pending, unexpired invitations a user may answer: those made out to
+ * their user id, and those made out to their e-mail address once they
+ * verified it (`mayRespondToInvitation()` is the same rule for one
+ * invitation). An account with an unverified address sees none of the
+ * latter: the address may not be theirs.
+ */
 export async function listUserPendingInvitations(
   db: Kysely<AuthDatabase> | Transaction<AuthDatabase>,
   uid: string,
@@ -26,11 +35,26 @@ export async function listUserPendingInvitations(
   const now = Date.now();
 
   try {
+    const responder = await loadInvitationResponder(db, uid);
+    const address: string | null = responder ? claimableInvitationAddress(responder) : null;
+
     const rows = await db
       .selectFrom("organization_invitations")
       .innerJoin("organizations", "organization_invitations.organization_id", "organizations.organization_id")
       .innerJoin("users as inviter", "organization_invitations.inviter_uid", "inviter.uid")
-      .where("organization_invitations.invitee_uid", "=", uid)
+      .where((eb) =>
+        eb.or([
+          eb("organization_invitations.invitee_uid", "=", uid),
+          ...(address === null
+            ? []
+            : [
+                eb.and([
+                  eb("organization_invitations.invitee_uid", "is", null),
+                  eb("organization_invitations.invitee_email", "=", address),
+                ]),
+              ]),
+        ]),
+      )
       .where("organization_invitations.status", "=", "pending")
       .where("organization_invitations.expires_at", ">", now)
       .select([

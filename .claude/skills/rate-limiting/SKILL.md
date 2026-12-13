@@ -41,6 +41,8 @@ number**. Import everything from `@/lib/rate-limit`.
   and brackets dropped.
 - Per-account budgets use `uid` (or `email` before sign-in); `ip+uid` /
   `ip+email` give each account its own budget per address.
+- `organization_id` gives an organization one budget for all of its members
+  (invitations sent in its name).
 
 Pair a per-account limit with a per-IP one: per-account alone lets one address
 spray many accounts, per-IP alone lets a botnet or proxy pool hammer one account.
@@ -80,6 +82,9 @@ the budget in the operation's `description`.
   per-account budget across the login challenge and the step-up proofs.
 - Sends e-mail to a caller-chosen address: per address **and** per IP, counted
   whether or not an account exists (otherwise the 429 enumerates accounts).
+- Sends e-mail to another user on a signed-in user's say-so: per sender, per
+  recipient, and per whatever the message is sent in the name of. See
+  "Organization invitations" below.
 - Creates rows or does work for anonymous callers (registration, dynamic client
   registration, device authorization, client error reports): per IP, plus a
   per-target quota where one target could be flooded from many IPs.
@@ -88,13 +93,41 @@ the budget in the operation's `description`.
 - High-entropy secrets (256-bit client secrets, single-use authorization codes)
   need no guessing limit; say so in a comment rather than implying one.
 
+## Organization invitations
+
+`POST /api/organizations/{organization_id}/invitations` e-mails the invitee,
+and anyone can create an organization and own it. Four configs
+(`ORGANIZATION_INVITATION_*`), all attempt-counted:
+
+| Config | Key | Budget | Checked |
+| --- | --- | --- | --- |
+| `..._INVITER_RATE_LIMIT` | inviter `uid` | 30 / hour | after the permission check, with `checkRateLimits()` |
+| `..._ORGANIZATION_RATE_LIMIT` | `organization_id` | 60 / hour | same call, second (a refused inviter does not spend it) |
+| `..._INVITEE_RATE_LIMIT` | invitee `uid` | 5 / day | just before the invitation is created, `input_mode: uid` |
+| `..._INVITEE_EMAIL_RATE_LIMIT` | invited `email` | 5 / day | same place, `input_mode: email` |
+
+- The first two come after the owner / administrator check, so a caller who may
+  not invite cannot spend an organization's budget.
+- The invitee budgets count invitations created (one e-mail each), across
+  organizations, so invite -> revoke -> invite spends them. They come after the
+  409 checks (already a member, already invited), which create nothing.
+- By address the budget is counted whether or not an account holds the address,
+  and it is **not** shared with the budget by user id: one budget for both would
+  let an inviter spend it by user id and see which address then answers 429.
+  Keep the two apart if you change them.
+- An invitee's budget can be spent by anyone who may invite: five invitations
+  from one owner stop every other organization from inviting that person (or
+  address) for the rest of the day.
+
 ## Tests
 
 - Unit: `rate-limit-key.test.ts`, `ip-bucket.test.ts` (pure; CI's unit job has
   no Redis).
 - E2E: the `rate_limiting` suite (`Run-Rate-Limiting-E2E-Tests` in
   `run-e2e-tests.yml`): `RateLimiting.cy.ts` (endpoint budgets, spellings of one
-  address) and `MfaProofLockout.cy.ts`. `cy.reset_rate_limit()` (test-only `POST
+  address), `MfaProofLockout.cy.ts` and `InvitationEmails.cy.ts` (the invitation
+  budgets; it switches users with a raw `POST /api/auth/login` so the counters
+  survive). `cy.reset_rate_limit()` (test-only `POST
   /api/test/reset-rate-limit`) deletes every `rl:*` key, and `cy.login()`,
   `cy.register()` and their `_via_request` variants call it: a spec asserting a
   lockout must not call them between the failures and the assertion. All E2E

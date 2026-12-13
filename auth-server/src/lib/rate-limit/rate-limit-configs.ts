@@ -312,3 +312,69 @@ export const DEVICE_USER_CODE_MISS_IP_RATE_LIMIT: RateLimitConfig = {
   windowSeconds: 15 * 60,
   keySource: "ip",
 };
+
+/**
+ * The limits below bound POST
+ * /api/organizations/{organization_id}/invitations. Every invitation
+ * e-mails its invitee a message carrying the organization's name, which the
+ * inviter chose, and anyone can create an organization and so become one's
+ * owner: unbounded, the endpoint is a way to mail text of the caller's
+ * choosing to the deployment's users.
+ *
+ * Invitation requests per inviter, across every organization they manage,
+ * whatever their outcome (a refused request still tells the caller
+ * something, so it is counted too). An owner bringing a team in sends a
+ * few dozen at most.
+ */
+export const ORGANIZATION_INVITATION_INVITER_RATE_LIMIT: RateLimitConfig = {
+  name: "org-invite-inviter",
+  maxAttempts: 30,
+  windowSeconds: 60 * 60,
+  keySource: "uid",
+};
+
+/**
+ * Invitation requests per organization, from all of its owners (and
+ * platform administrators) together: several owners, each inside their own
+ * budget, still send no more than this in one organization's name. Counted
+ * once the caller was found to be allowed to invite, so nobody else can
+ * spend an organization's budget.
+ */
+export const ORGANIZATION_INVITATION_ORGANIZATION_RATE_LIMIT: RateLimitConfig = {
+  name: "org-invite-org",
+  maxAttempts: 60,
+  windowSeconds: 60 * 60,
+  keySource: "organization_id",
+};
+
+/**
+ * Invitation e-mails one account receives through invitations by user id,
+ * from every organization and inviter. It counts e-mails, not pending
+ * invitations, so revoking an invitation and sending it again (the one way
+ * to mail the same person twice from one organization) spends it as well.
+ * Someone invited by more than a handful of organizations in a day is rare;
+ * someone being pestered is not.
+ */
+export const ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT: RateLimitConfig = {
+  name: "org-invite-invitee",
+  maxAttempts: 5,
+  windowSeconds: 24 * 60 * 60,
+  keySource: "uid",
+};
+
+/**
+ * The same budget for invitations by e-mail address, keyed by the address
+ * as the inviter wrote it and counted whether or not an account holds it:
+ * a 429 that only existing accounts could produce would tell the inviter
+ * which addresses are registered. It is deliberately not shared with
+ * ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT: one budget for both would
+ * let an inviter spend it by user id and watch which address then answers
+ * 429, linking the two. So one account can receive this many invitation
+ * e-mails by address on top of those by user id.
+ */
+export const ORGANIZATION_INVITATION_INVITEE_EMAIL_RATE_LIMIT: RateLimitConfig = {
+  name: "org-invite-invitee-email",
+  maxAttempts: ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT.maxAttempts,
+  windowSeconds: ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT.windowSeconds,
+  keySource: "email",
+};

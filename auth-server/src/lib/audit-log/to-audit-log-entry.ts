@@ -1,5 +1,6 @@
 import type { AuditEventRow, AuditEventsCursor, AuditEventsPage } from "@/lib/auth-db/audit-events";
 import type { AuditLogEntry, AuditLogPage, AuditLogParty } from "./audit-log-entry-schema";
+import { inviteeIdentifiedBy, inviteeRolesOf, redactInvitee } from "./invitee-redaction";
 
 /** Whose log an entry is being shown in. */
 export type AuditLogViewer = { kind: "user"; uid: string } | { kind: "organization" };
@@ -22,6 +23,21 @@ function mayViewRequestDetails(row: AuditEventRow, viewer: AuditLogViewer): bool
   return row.actor_uid === null && row.actor_email === null && row.subject_uid === viewer.uid;
 }
 
+/**
+ * A party of the event as `viewer` may see it. The invitee of an
+ * invitation is shown in full only to themselves; everyone else (the
+ * organization's log, the inviter's own log) sees what the invitation was
+ * made out to, see redactInvitee().
+ */
+function visibleParty(row: AuditEventRow, role: "actor" | "subject", viewer: AuditLogViewer): AuditLogParty | null {
+  const uid: string | null = role === "actor" ? row.actor_uid : row.subject_uid;
+  const email: string | null = role === "actor" ? row.actor_email : row.subject_email;
+  const full: AuditLogParty | null = party(uid, email);
+  if (!inviteeRolesOf(row.event_type).includes(role)) return full;
+  if (viewer.kind === "user" && uid !== null && uid === viewer.uid) return full;
+  return redactInvitee(full, inviteeIdentifiedBy(row.details));
+}
+
 /** The API form of an AUDIT_EVENTS row, as `viewer` may see it. */
 export function toAuditLogEntry(row: AuditEventRow, viewer: AuditLogViewer): AuditLogEntry {
   const showRequest: boolean = mayViewRequestDetails(row, viewer);
@@ -29,8 +45,8 @@ export function toAuditLogEntry(row: AuditEventRow, viewer: AuditLogViewer): Aud
     audit_event_id: row.audit_event_id,
     created_at: Number(row.created_at),
     event_type: row.event_type,
-    actor: party(row.actor_uid, row.actor_email),
-    subject: party(row.subject_uid, row.subject_email),
+    actor: visibleParty(row, "actor", viewer),
+    subject: visibleParty(row, "subject", viewer),
     organization_id: row.organization_id,
     client_app_id: row.client_app_id,
     ip_address: showRequest ? row.ip_address : null,

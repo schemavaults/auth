@@ -137,10 +137,13 @@ export function InviteMemberDialog({
     currentInputMode === "email"
       ? "user@example.com"
       : "00000000-0000-0000-0000-000000000000";
+  // The server answers an invitation by email address the same way whether
+  // or not an account uses the address, so say what happens in both cases
+  // up front instead of promising an error for an unknown address.
   const inputDescription =
     currentInputMode === "email"
-      ? "Enter the verified email address of the user to invite."
-      : "Enter the UUID of the user to invite.";
+      ? "The invitation is for whoever verifies this address. If they have no account yet, it waits for them to register and verify it."
+      : "Enter the UUID of the user to invite. Their email address is not shown to you.";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -172,8 +175,9 @@ export function InviteMemberDialog({
             <DialogHeader>
               <DialogTitle>Invite a member</DialogTitle>
               <DialogDescription>
-                Invite a user to join this organization by email address or user
-                ID. They can accept once they have verified their email address.
+                Invite someone to join this organization by email address or
+                user ID. They can accept once they have verified their email
+                address.
               </DialogDescription>
             </DialogHeader>
 

@@ -12,14 +12,19 @@
 // - Regular MEMBERS of the owner org are rejected with 403 on all three
 //   endpoints. Before the fix, members could silently generate/rotate keys.
 
+import { getAuthServerAppIdFromCypressEnv } from "@schemavaults/cypress-e2e-auth-tests-helper-commands";
+
+const AUTH_APP_ID = getAuthServerAppIdFromCypressEnv();
+
 interface CreateInvitationResponseBody {
   success: boolean;
   message: string;
   data?: {
+    // An invitation by e-mail address names the address, never the account.
     invitation: {
       invitation_id: string;
       organization_id: string;
-      invitee_uid: string;
+      invitee_email?: string;
     };
   };
 }
@@ -109,7 +114,6 @@ function setup_org_with_api_and_member(): Cypress.Chainable<OrgApiContext> {
                             );
                           }
                           const invitation_id = invitation.invitation_id;
-                          const invitee_uid = invitation.invitee_uid;
 
                           // Switch to invitee, accept invitation, then log out.
                           cy.logout();
@@ -132,6 +136,16 @@ function setup_org_with_api_and_member(): Cypress.Chainable<OrgApiContext> {
                             })
                             .then((acceptResponse) => {
                               expect(acceptResponse.status).to.eq(200);
+                              // The invitee's user id comes from their own
+                              // session: the invitation does not carry it.
+                              return cy.request({
+                                method: "GET",
+                                url: `/api/auth/whoami/${AUTH_APP_ID}`,
+                              });
+                            })
+                            .then((whoami) => {
+                              const invitee_uid: string = whoami.body.user.uid;
+                              expect(invitee_uid).to.be.a("string").and.not.be.empty;
                               cy.logout();
                               return cy.wrap<OrgApiContext>(
                                 {

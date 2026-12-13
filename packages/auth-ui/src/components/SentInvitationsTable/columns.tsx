@@ -18,6 +18,7 @@ import type { OrganizationInvitationWithUserData, OrganizationInvitationStatus }
 import { LocalDateTime } from "@/lib/LocalDateTime";
 import { useSWRConfig } from "swr";
 import { clearSentInvitationsCache } from "./useSentInvitations";
+import { inviteeLabel, inviteeSearchText } from "./invitee-label";
 
 function getStatusBadgeVariant(
   status: OrganizationInvitationStatus
@@ -66,7 +67,7 @@ function RevokeButton({
 
       toast({
         title: "Invitation revoked",
-        description: `The invitation to ${invitation.invitee_email} has been revoked.`,
+        description: `The invitation to ${inviteeLabel(invitation)} has been revoked.`,
       });
 
       // Refresh the invitations list
@@ -141,19 +142,33 @@ export const columns: ColumnDef<OrganizationInvitationWithUserData>[] = [
   },
   {
     id: "invitee_email",
-    accessorKey: "invitee_email",
+    // The address or the user id, whichever the invitation was made out
+    // to, so the table's search finds both.
+    accessorFn: inviteeSearchText,
     header: "Invitee",
     cell: ({ row }): ReactElement => {
       const invitation: OrganizationInvitationWithUserData = row.original;
-      // Only pending invitations wait on it: the invitee cannot accept
-      // until they verify their address, which also says the account is
-      // theirs (anyone can register an address they do not own).
+      // Only reported for invitations by user id, and only pending ones
+      // wait on it: the invitee cannot accept until they verify their
+      // address, which also says the account is theirs (anyone can
+      // register an address they do not own).
       const awaitingVerification: boolean =
         invitation.status === "pending" &&
         invitation.invitee_email_verified === false;
       return (
         <div className="flex flex-row flex-wrap items-center gap-2">
-          <span className="break-all">{invitation.invitee_email}</span>
+          {invitation.invitee_email ? (
+            <span className="break-all">{invitation.invitee_email}</span>
+          ) : (
+            <span
+              className="break-all"
+              data-testid={`sent-invitation-invitee-uid-${invitation.invitation_id}`}
+              title="This invitation was made out to a user ID. The user's email address is not shown."
+            >
+              <span className="text-muted-foreground">User ID </span>
+              <span className="font-mono text-xs">{invitation.invitee_uid}</span>
+            </span>
+          )}
           {awaitingVerification && (
             <Badge
               variant="outline"

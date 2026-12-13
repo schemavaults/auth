@@ -2,17 +2,21 @@ import { z, requireAuth } from "@schemavaults/openapi-operations";
 import { defineOperation } from "@/lib/api/context";
 import { sessionSchemes } from "@/lib/api/auth-schemes";
 import { OrganizationInvitation } from "@/lib/api/domain-schemas/organizations";
+import { toOrganizationInvitationResource } from "@/lib/api/domain-schemas/organization-invitation-resource";
 import { ErrorResponse, sessionErrorResponses, validationErrorResponse } from "@/lib/api/schemas";
 import { API_TAGS } from "@/lib/api/tags";
 import {
   MAXIMUM_USER_ORGANIZATIONS,
   hasUserExceededMaximumOrgMemberships,
+  invitationInviteeKind,
+  loadInvitationResponder,
   lookupInvitation,
+  mayRespondToInvitation,
   respondToInvitation,
+  type InvitationResponder,
   type RespondToInvitationResult,
 } from "@/lib/auth-db/organizations";
 import { wouldJoiningViolateOrganizationMfaRequirement } from "@/lib/auth-db/organization-mfa-requirements";
-import { isUserEmailVerified } from "@/lib/auth-db/users";
 import captureServerException from "@/lib/captureServerException";
 import recordAuditEvent from "@/lib/audit-log/record-audit-event";
 import { sendTeamInvitationAcceptedEmail } from "@/lib/mail/send-team-invitation-emails";
@@ -21,13 +25,19 @@ import { INVITATION_ROUTE, invitationParams } from "./shared";
 class ExceededMembershipLimitError extends Error {}
 class OrganizationRequiresMfaError extends Error {}
 class EmailVerificationRequiredError extends Error {}
+class NotTheInviteeError extends Error {}
+
+const NOT_THE_INVITEE = {
+  success: false,
+  message: "You are not authorized to respond to this invitation",
+} as const;
 
 export const respondToOrganizationInvitation = defineOperation({
   method: "patch",
   path: INVITATION_ROUTE,
   summary: "Accept or decline an invitation",
   description:
-    "Lets the invited user accept (joining the organization as a member) or decline a pending invitation. Only the invitee may respond. Accepting is refused while the caller's e-mail address is unverified (`error: email_verification_required`: anyone can register an address they do not own, so only a verified address says the account is the person the invitation was meant for), once the caller reached the membership limit, and while the organization requires multi-factor authentication of its members and the caller has no verified MFA factor (`error: mfa_required`). A refused acceptance leaves the invitation pending, so the caller can verify their address or enable MFA and accept it then.",
+    "Lets the invited user accept (joining the organization as a member) or decline a pending invitation. Only the invitee may respond: the account an invitation by user id was made out to, or, for an invitation made out to an e-mail address, the account that holds that address as its verified e-mail address (an account that registered the address without verifying it is refused like any other account, and does not see the invitation in `GET /api/me/invitations` either). Accepting is refused while the caller's e-mail address is unverified (`error: email_verification_required`: anyone can register an address they do not own, so only a verified address says the account is the person the invitation was meant for), once the caller reached the membership limit, and while the organization requires multi-factor authentication of its members and the caller has no verified MFA factor (`error: mfa_required`). A refused acceptance leaves the invitation pending, so the caller can verify their address or enable MFA and accept it then.",
   tags: [API_TAGS.organizations],
   auth: requireAuth({ schemes: sessionSchemes, notes: "Only the invited user may respond to an invitation." }),
   request: {
@@ -74,19 +84,20 @@ export const respondToOrganizationInvitation = defineOperation({
       return ctx.json(404, { success: false, message: "Invitation does not belong to this organization" });
     }
 
-    // Only the invitee can respond to the invitation
-    if (invitation.invitee_uid !== user.uid) {
-      return ctx.json(403, { success: false, message: "You are not authorized to respond to this invitation" });
-    }
-
     let result: RespondToInvitationResult;
     try {
       result = await db.transaction().execute(async (trx): Promise<RespondToInvitationResult> => {
+        // Read from the row, not the session's claims, and locked: one
+        // account's answers to several invitations run one after another.
+        const responder: InvitationResponder | null = await loadInvitationResponder(trx, user.uid, { lock: true });
+        // Only the invitee can respond to the invitation
+        if (!responder || !mayRespondToInvitation(invitation, responder)) {
+          throw new NotTheInviteeError();
+        }
         // Check if user has reached the maximum number of organization memberships when accepting
         if (action === "accept") {
-          // Read from the row, not the session's claims. Declining stays
-          // open to unverified accounts: it grants nothing.
-          if (!(await isUserEmailVerified(trx, user.uid))) {
+          // Declining stays open to unverified accounts: it grants nothing.
+          if (!responder.email_verified) {
             throw new EmailVerificationRequiredError();
           }
           const exceededMembershipLimit = await hasUserExceededMaximumOrgMemberships(trx, user.uid);
@@ -97,7 +108,7 @@ export const respondToOrganizationInvitation = defineOperation({
             throw new OrganizationRequiresMfaError();
           }
         }
-        return await respondToInvitation(trx, invitation_id, user.uid, action);
+        return await respondToInvitation(trx, invitation_id, responder, action);
       });
 
       if (!result.success) {
@@ -110,7 +121,7 @@ export const respondToOrganizationInvitation = defineOperation({
         subject: user,
         organization_id,
         request: ctx.request,
-        details: { invitation_id },
+        details: { invitation_id, invitee_identified_by: invitationInviteeKind(invitation) },
       });
 
       if (action === "accept") {
@@ -132,6 +143,9 @@ export const respondToOrganizationInvitation = defineOperation({
         }
       }
     } catch (e: unknown) {
+      if (e instanceof NotTheInviteeError) {
+        return ctx.json(403, NOT_THE_INVITEE);
+      }
       if (e instanceof EmailVerificationRequiredError) {
         return ctx.json(403, {
           success: false,
@@ -163,6 +177,10 @@ export const respondToOrganizationInvitation = defineOperation({
       return ctx.json(500, { success: false, message: "Failed to respond to invitation" });
     }
 
-    return ctx.json(200, { success: true, message: result.message, data: { invitation: result.invitation } });
+    return ctx.json(200, {
+      success: true,
+      message: result.message,
+      data: { invitation: result.invitation ? toOrganizationInvitationResource(result.invitation) : undefined },
+    });
   },
 });

@@ -73,6 +73,103 @@ describe("toAuditLogEntry", () => {
   });
 });
 
+describe("toAuditLogEntry and the invitee of an invitation", () => {
+  const OWNER = OTHER;
+  const INVITEE = ME;
+
+  function invitation(
+    event_type: AuditEventRow["event_type"],
+    identified_by: "uid" | "email" | undefined,
+    overrides: Partial<AuditEventRow> = {},
+  ): AuditEventRow {
+    return row({
+      event_type,
+      actor_uid: OWNER,
+      actor_email: "owner@example.com",
+      subject_uid: INVITEE,
+      subject_email: "invitee@example.com",
+      organization_id: "acme",
+      details: { invitation_id: "i-1", ...(identified_by ? { invitee_identified_by: identified_by } : {}) },
+      ...overrides,
+    });
+  }
+
+  test("an invitation by user id never shows the invitee's address to the organization or the inviter", () => {
+    for (const event_type of ["organization.invitation_sent", "organization.invitation_revoked"] as const) {
+      const sent = invitation(event_type, "uid");
+      for (const viewer of [{ kind: "organization" }, { kind: "user", uid: OWNER }] as const) {
+        const entry = toAuditLogEntry(sent, viewer);
+        expect(entry.subject).toEqual({ uid: INVITEE, email: null });
+        expect(entry.actor).toEqual({ uid: OWNER, email: "owner@example.com" });
+        expect(JSON.stringify(entry)).not.toContain("invitee@example.com");
+      }
+    }
+  });
+
+  test("an invitation by e-mail address never shows which account holds the address", () => {
+    // Sending one records no account at all; an answered one names the account that answered.
+    const unclaimed = invitation("organization.invitation_sent", "email", { subject_uid: null });
+    expect(toAuditLogEntry(unclaimed, { kind: "organization" }).subject).toEqual({
+      uid: null,
+      email: "invitee@example.com",
+    });
+    const declined = invitation("organization.invitation_declined", "email", {
+      actor_uid: INVITEE,
+      actor_email: "invitee@example.com",
+    });
+    for (const viewer of [{ kind: "organization" }, { kind: "user", uid: OWNER }] as const) {
+      const entry = toAuditLogEntry(declined, viewer);
+      expect(entry.actor).toEqual({ uid: null, email: "invitee@example.com" });
+      expect(entry.subject).toEqual({ uid: null, email: "invitee@example.com" });
+      expect(JSON.stringify(entry)).not.toContain(INVITEE);
+    }
+  });
+
+  test("declining an invitation by user id does not hand the organization the address", () => {
+    const declined = invitation("organization.invitation_declined", "uid", {
+      actor_uid: INVITEE,
+      actor_email: "invitee@example.com",
+    });
+    const entry = toAuditLogEntry(declined, { kind: "organization" });
+    expect(entry.actor).toEqual({ uid: INVITEE, email: null });
+    expect(entry.subject).toEqual({ uid: INVITEE, email: null });
+  });
+
+  test("events from before invitations said how they were made count as by user id", () => {
+    const legacy = invitation("organization.invitation_sent", undefined);
+    expect(toAuditLogEntry(legacy, { kind: "organization" }).subject).toEqual({ uid: INVITEE, email: null });
+    expect(toAuditLogEntry({ ...legacy, details: null }, { kind: "organization" }).subject).toEqual({
+      uid: INVITEE,
+      email: null,
+    });
+  });
+
+  test("the invitee sees themselves in full in their own log", () => {
+    const sent = invitation("organization.invitation_sent", "uid");
+    const entry = toAuditLogEntry(sent, { kind: "user", uid: INVITEE });
+    expect(entry.subject).toEqual({ uid: INVITEE, email: "invitee@example.com" });
+    expect(entry.actor).toEqual({ uid: OWNER, email: "owner@example.com" });
+  });
+
+  test("accepting shows the new member in full: the member list does too", () => {
+    const accepted = invitation("organization.invitation_accepted", "email", {
+      actor_uid: INVITEE,
+      actor_email: "invitee@example.com",
+    });
+    const entry = toAuditLogEntry(accepted, { kind: "organization" });
+    expect(entry.actor).toEqual({ uid: INVITEE, email: "invitee@example.com" });
+    expect(entry.subject).toEqual({ uid: INVITEE, email: "invitee@example.com" });
+  });
+
+  test("other organization events are untouched", () => {
+    const added = invitation("organization.member_added", undefined, { details: { role: "member" } });
+    expect(toAuditLogEntry(added, { kind: "organization" }).subject).toEqual({
+      uid: INVITEE,
+      email: "invitee@example.com",
+    });
+  });
+});
+
 describe("audit log cursors", () => {
   test("round-trip", () => {
     const cursor = formatAuditLogCursor(row());

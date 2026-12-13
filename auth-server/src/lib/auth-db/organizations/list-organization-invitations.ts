@@ -2,12 +2,21 @@ import type { Kysely, Transaction } from "@schemavaults/dbh";
 import type { AuthDatabase } from "../auth-database-types";
 import type { OrganizationID } from "@schemavaults/auth-common";
 import type { OrganizationInvitationDefinition, OrganizationInvitationStatus } from "./organization-invitation-definition";
+import { ORGANIZATION_INVITATION_COLUMNS, toOrganizationInvitationDefinition } from "./invitation-row";
 
+/**
+ * An invitation with what the database knows about its parties. This is
+ * not what the organization's owners may see: `toOrganizationInvitationListEntry()`
+ * (lib/api/domain-schemas/organization-invitation-resource.ts) decides that.
+ */
 export interface OrganizationInvitationWithUserData extends OrganizationInvitationDefinition {
-  invitee_email: string;
-  /** Whether the invitee verified their e-mail address: they cannot accept until they do. */
-  invitee_email_verified: boolean;
   inviter_email: string;
+  /**
+   * Whether the account the invitation is bound to verified its e-mail
+   * address; null when it is bound to none (an invitation by e-mail
+   * address that nobody answered yet).
+   */
+  invitee_account_email_verified: boolean | null;
 }
 
 export interface ListOrganizationInvitationsOptions {
@@ -29,20 +38,14 @@ export async function listOrganizationInvitations(
   try {
     let query = db
       .selectFrom("organization_invitations")
-      .innerJoin("users as invitee", "organization_invitations.invitee_uid", "invitee.uid")
       .innerJoin("users as inviter", "organization_invitations.inviter_uid", "inviter.uid")
+      // LEFT: an invitation by e-mail address names no account until it is answered.
+      .leftJoin("users as invitee", "organization_invitations.invitee_uid", "invitee.uid")
       .where("organization_invitations.organization_id", "=", organization_id)
       .select([
-        "organization_invitations.invitation_id",
-        "organization_invitations.organization_id",
-        "organization_invitations.inviter_uid",
-        "organization_invitations.invitee_uid",
-        "organization_invitations.status",
-        "organization_invitations.created_at",
-        "organization_invitations.expires_at",
-        "organization_invitations.responded_at",
-        "invitee.email as invitee_email",
-        "invitee.email_verified as invitee_email_verified",
+        ...ORGANIZATION_INVITATION_COLUMNS,
+        "invitee.uid as invitee_account_uid",
+        "invitee.email_verified as invitee_account_email_verified",
         "inviter.email as inviter_email",
       ])
       .orderBy("organization_invitations.created_at", "desc");
@@ -54,27 +57,10 @@ export async function listOrganizationInvitations(
     const rows = await query.execute();
 
     const invitations: OrganizationInvitationWithUserData[] = rows.map((row) => ({
-      invitation_id: row.invitation_id,
-      organization_id: row.organization_id as OrganizationID,
-      inviter_uid: row.inviter_uid,
-      invitee_uid: row.invitee_uid,
-      status: row.status as OrganizationInvitationStatus,
-      created_at:
-        typeof row.created_at === "number"
-          ? row.created_at
-          : Number.parseInt(row.created_at as string),
-      expires_at:
-        typeof row.expires_at === "number"
-          ? row.expires_at
-          : Number.parseInt(row.expires_at as string),
-      responded_at: row.responded_at
-        ? typeof row.responded_at === "number"
-          ? row.responded_at
-          : Number.parseInt(row.responded_at as string)
-        : null,
-      invitee_email: row.invitee_email,
-      invitee_email_verified: row.invitee_email_verified === true,
+      ...toOrganizationInvitationDefinition(row),
       inviter_email: row.inviter_email,
+      invitee_account_email_verified:
+        row.invitee_account_uid === null ? null : row.invitee_account_email_verified === true,
     }));
 
     if (debug) {

@@ -20,8 +20,22 @@ export type * from "./organization-member-with-user-data";
 
 export * from "./organization-invitation-definition";
 export { createOrganization } from './create-organization';
-export { createOrganizationInvitation } from "./create-organization-invitation";
+export {
+  claimableInvitationAddress,
+  invitationInviteeKind,
+  inviteeByEmail,
+  mayRespondToInvitation,
+} from "./invitation-invitee";
+export type { InvitationInvitee, InvitationInviteeKind, InvitationResponder } from "./invitation-invitee";
+export {
+  createOrganizationInvitation,
+  PendingOrganizationInvitationExistsError,
+} from "./create-organization-invitation";
 export type { CreateOrganizationInvitationParams } from "./create-organization-invitation";
+export { hasPendingOrganizationInvitation } from "./has-pending-organization-invitation";
+export { hasOrganizationMembershipRow } from "./has-organization-membership-row";
+export { loadInvitationResponder } from "./load-invitation-responder";
+export { revokeSupersededOrganizationInvitations } from "./revoke-superseded-organization-invitations";
 export { listOrganizationInvitations } from "./list-organization-invitations";
 export type { OrganizationInvitationWithUserData, ListOrganizationInvitationsOptions } from "./list-organization-invitations";
 export { listUserPendingInvitations } from "./list-user-pending-invitations";

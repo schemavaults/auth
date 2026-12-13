@@ -52,6 +52,28 @@ describe("describeAuditEvent", () => {
     expect(describeAuditEvent(added, OTHER)).toBe("You added me@example.com to the organization as member.");
   });
 
+  test("names an invitee by what the invitation was made out to", () => {
+    const by_uid = entry({
+      event_type: "organization.invitation_sent",
+      actor: { uid: OTHER, email: "owner@example.com" },
+      subject: { uid: ME, email: null },
+    });
+    expect(describeAuditEvent(by_uid)).toBe(`owner@example.com invited the user with id ${ME} to the organization.`);
+    expect(describeAuditEvent(by_uid, ME)).toBe("owner@example.com invited you to the organization.");
+    const by_email = entry({
+      event_type: "organization.invitation_declined",
+      actor: { uid: null, email: "teammate@example.com" },
+      subject: { uid: null, email: "teammate@example.com" },
+    });
+    expect(describeAuditEvent(by_email)).toBe("teammate@example.com declined the invitation.");
+    const declined_by_uid = entry({
+      event_type: "organization.invitation_declined",
+      actor: { uid: ME, email: null },
+      subject: { uid: ME, email: null },
+    });
+    expect(describeAuditEvent(declined_by_uid)).toBe(`The user with id ${ME} declined the invitation.`);
+  });
+
   test("a removal by the server has no actor", () => {
     const removed = entry({
       event_type: "organization.member_removed",

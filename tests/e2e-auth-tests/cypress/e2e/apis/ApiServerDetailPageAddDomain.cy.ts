@@ -21,7 +21,7 @@ interface CreateInvitationResponseBody {
     invitation: {
       invitation_id: string;
       organization_id: string;
-      invitee_uid: string;
+      invitee_email?: string;
     };
   };
 }

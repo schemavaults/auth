@@ -28,6 +28,7 @@ import Link from "next/link";
 import uuidSync from "@/lib/uuid/uuidSync";
 import { OrganizationMfaRequirementCard } from "@/components/OrganizationMfaRequirement";
 import type { OrganizationMfaRequirementView } from "@/lib/organization-mfa-requirements/types";
+import { invitationCreatedToast } from "./invitation-created-toast";
 
 export interface OrgPageViewProps {
   organization: OrganizationDefinition;
@@ -197,18 +198,7 @@ export default function OrgPageView({
               throw new Error(body.message || "Failed to send invitation");
             }
 
-            // Only an invitation by user id can name an account whose
-            // address is unverified (inviting one by e-mail is refused):
-            // say so, because they cannot accept until they verify it.
-            const invitee: { email?: string; email_verified?: boolean } | undefined =
-              body.data?.invitee;
-            toast({
-              title: "Invitation sent!",
-              description:
-                invitee?.email_verified === false
-                  ? `${invitee.email ?? "This user"} has not verified their email address yet, so they cannot accept the invitation until they do. If you did not expect that, make sure the account is theirs.`
-                  : `An invitation has been sent to ${invitee?.email ?? "the user"}.`,
-            });
+            toast(invitationCreatedToast(data.input_mode, body.data?.invitee));
 
             clearSentInvitationsCache(mutate, organization.organization_id);
           } catch (error: unknown) {

@@ -94,6 +94,21 @@ describe("buildAuditEventRow", () => {
   test("refuses a party whose uid is not a uuid", () => {
     expect(() => buildAuditEventRow({ event_type: "user.signed_in", actor: { uid: "nope" } })).toThrow(TypeError);
   });
+
+  test("a party known by e-mail address alone is stored without a uid", () => {
+    // The invitee of an invitation made out to an address: no account is looked up.
+    const row = buildAuditEventRow({
+      event_type: "organization.invitation_sent",
+      actor: { uid: ACTOR, email: "owner@example.com" },
+      subject: { email: "teammate@example.com" },
+      organization_id: "acme",
+    });
+    expect(row.subject_uid).toBeNull();
+    expect(row.subject_email).toBe("teammate@example.com");
+    expect(() =>
+      buildAuditEventRow({ event_type: "organization.invitation_sent", subject: { email: "" } }),
+    ).toThrow(TypeError);
+  });
 });
 
 describe("recordAuditEvent", () => {

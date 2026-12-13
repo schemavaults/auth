@@ -49,6 +49,8 @@ export function buildRateLimitKey(
     }
     case "client_app_id":
       return `${prefix}:${requireIdentifier(config, "client_app_id", identifiers.client_app_id)}`;
+    case "organization_id":
+      return `${prefix}:${requireIdentifier(config, "organization_id", identifiers.organization_id)}`;
   }
 }
 
