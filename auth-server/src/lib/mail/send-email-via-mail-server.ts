@@ -15,6 +15,7 @@ import resolveMailServerUrl from "./resolve-mail-server-url";
 import type { RedisCache } from "@/lib/redis";
 import resolveMailServerId from "./resolve-mail-server-id";
 import getAuthServerEmailFromAddress from "@/lib/config/email-from-address";
+import { MAIL_SERVER_SEND_SCOPE } from "./mail-server-send-scope";
 import {
   MailServerSendError,
   parseMailServerErrorEnvelope,
@@ -25,6 +26,8 @@ const sendEmailRequestBodySchema = createSendEmailRequestBodySchema(true);
 /**
  * @description Send a raw email plaintext/html message (or use a template ID from @schemavaults/mail-server).
  * This will spoof a superuser access token to convince the mail-server that we're allowed to send emails.
+ * The token carries the mail server's `mail:send` API scope ({@link MAIL_SERVER_SEND_SCOPE}), which
+ * `/api/send` requires of every access token, administrators' included.
  *
  * Every failure is logged here, at the one place all outbound mail goes
  * through, before it is thrown: most callers (verification, password reset,
@@ -76,6 +79,7 @@ export async function sendEmailViaMailServer(
     audience_id: mail_api_server_id,
     db,
     redis: redis.client,
+    scope: MAIL_SERVER_SEND_SCOPE,
   });
 
   headers.set("Content-Type", 'application/json');
