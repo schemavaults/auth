@@ -17,6 +17,12 @@ export interface ISpoofSuperuserTokenOpts {
   db: Kysely<AuthDatabase>;
   redis?: Redis;
   environment?: SchemaVaultsAppEnvironment;
+  /**
+   * Space-delimited scopes for the token's `scope` claim: the API scopes the
+   * called API server requires (e.g. the mail server's `mail:send`, which it
+   * asks of administrators too). Omitted: no `scope` claim.
+   */
+  scope?: string;
 }
 
 const fakeSuperuserUid = "00000000-0000-0000-0000-000000000000" as const;
@@ -27,7 +33,8 @@ export default async function spoofSuperuserAccessToken(
     audience_id,
     db,
     redis,
-    environment = getAppEnvironment()
+    environment = getAppEnvironment(),
+    scope,
  }: ISpoofSuperuserTokenOpts
 ): Promise<AccessToken> {
   const keys_manager = new AuthServerJwtKeysManager(db);
@@ -55,6 +62,7 @@ export default async function spoofSuperuserAccessToken(
 
   const new_spoofed_access_token: AccessToken = await jwt_factory.access(
     getTokenAudienceForApiServerId(audience_id, environment),
+    typeof scope === "string" && scope.length > 0 ? { scope } : undefined,
   );
 
   return new_spoofed_access_token;
