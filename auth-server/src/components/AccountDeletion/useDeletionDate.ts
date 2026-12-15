@@ -12,8 +12,22 @@ export interface DeletionDate {
   days_remaining: number | null;
 }
 
+const MINUTE_MS = 60_000;
+
 function subscribe(): () => void {
   return (): void => {};
+}
+
+/**
+ * The browser's clock, to the minute: a snapshot must not change between
+ * two reads within a render, and the days left do not need more.
+ */
+function getClientNow(): number {
+  return Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+}
+
+function getServerNow(): null {
+  return null;
 }
 
 /**
@@ -23,19 +37,15 @@ function subscribe(): () => void {
  * the server would not match what the browser renders.
  */
 export function useDeletionDate(scheduled_for: number): DeletionDate {
-  const hydrated: boolean = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
+  const now: number | null = useSyncExternalStore(subscribe, getClientNow, getServerNow);
   const iso: string = new Date(scheduled_for).toISOString();
-  if (!hydrated) {
+  if (now === null) {
     return { iso, label: null, days_remaining: null };
   }
   return {
     iso,
     label: new Date(scheduled_for).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" }),
-    days_remaining: getAccountDeletionDaysRemaining(scheduled_for, Date.now()),
+    days_remaining: getAccountDeletionDaysRemaining(scheduled_for, now),
   };
 }
 

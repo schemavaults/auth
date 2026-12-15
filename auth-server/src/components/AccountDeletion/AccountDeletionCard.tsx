@@ -20,7 +20,7 @@ import { useAccountDeletionStatus } from "./useAccountDeletionStatus";
 import { AccountDeletionImpactSummary } from "./AccountDeletionImpactSummary";
 import { AccountDeletionBlockers } from "./AccountDeletionBlockers";
 import { AccountDeletionPendingPanel } from "./AccountDeletionPendingPanel";
-import { ScheduleAccountDeletionForm } from "./ScheduleAccountDeletionForm";
+import { ACCOUNT_DELETION_PASSWORD_INPUT_ID, ScheduleAccountDeletionForm } from "./ScheduleAccountDeletionForm";
 
 /** Where focus goes after the card switches between its two states. */
 type FocusTarget = "pending-heading" | "password" | null;
@@ -42,7 +42,6 @@ export function AccountDeletionCard({ className, preloaded }: AccountDeletionCar
   const { toast } = useToast();
   const { data: status, error, isLoading, mutate } = useAccountDeletionStatus({ initialData: preloaded });
   const pendingHeadingRef = useRef<HTMLHeadingElement>(null);
-  const passwordInputRef = useRef<HTMLInputElement>(null);
   // Set before the mutation that switches the card's state, consumed by the
   // first render that shows the target.
   const focusTargetRef = useRef<FocusTarget>(null);
@@ -52,7 +51,7 @@ export function AccountDeletionCard({ className, preloaded }: AccountDeletionCar
       focusTargetRef.current === "pending-heading"
         ? pendingHeadingRef.current
         : focusTargetRef.current === "password"
-          ? passwordInputRef.current
+          ? document.getElementById(ACCOUNT_DELETION_PASSWORD_INPUT_ID)
           : null;
     if (target) {
       target.focus();
@@ -113,7 +112,6 @@ export function AccountDeletionCard({ className, preloaded }: AccountDeletionCar
             <ScheduleAccountDeletionForm
               grace_period_days={status.grace_period_days}
               blocked={status.blockers.length > 0}
-              passwordInputRef={passwordInputRef}
               onScheduled={handleScheduled}
               onStale={() => mutate()}
             />

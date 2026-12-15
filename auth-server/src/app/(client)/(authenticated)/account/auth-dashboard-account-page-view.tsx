@@ -25,8 +25,9 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  cn,
 } from "@schemavaults/ui";
-import { ScrollText, ShieldCheck, Unplug } from "lucide-react";
+import { ScrollText, ShieldCheck, Unplug, UserX } from "lucide-react";
 import Link from "next/link";
 import PageContainer from "@/components/PageContainer";
 import { UserProfileCard } from "@/components/UserProfile";
@@ -184,6 +185,34 @@ export default function AccountPageView({
         preloaded={preloaded_authorized_apps_data}
         uuid={uuidSync}
       />
+      {user?.service_account !== true && (
+        <Card className={cn(cardsClassName, "border-destructive/50")}>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <UserX className="h-5 w-5" />
+              Delete account
+            </CardTitle>
+            <CardDescription>
+              Schedule the deletion of your account. You can change your mind
+              until the end of the grace period.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              See what gets deleted and whether anything has to be done first,
+              such as handing over organizations you own.
+            </p>
+          </CardContent>
+          <CardFooter>
+            <Button asChild variant="destructive" className="flex flex-row gap-2 flex-nowrap">
+              <Link href="/account/deletion" data-testid="manage-account-deletion-link">
+                <UserX className="h-4 w-4" />
+                Delete account
+              </Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
     </PageContainer>
   );
 }

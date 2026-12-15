@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type ReactElement, type RefObject, useState } from "react";
+import { type FormEvent, type ReactElement, useState } from "react";
 import { Button, Label, PasswordInput } from "@schemavaults/ui";
 import { Loader2, Trash2 } from "lucide-react";
 import { ACCOUNT_DELETION_ERRORS, type AccountDeletionRequestView } from "@/lib/account-deletion/types";
@@ -8,12 +8,13 @@ import { requestAccountDeletion } from "./account-deletion-requests";
 import { AccountDeletionError } from "./AccountDeletionError";
 import { formatDays } from "./useDeletionDate";
 
+/** The password input's id (its label's `htmlFor`; the card focuses it after a cancellation). */
+export const ACCOUNT_DELETION_PASSWORD_INPUT_ID = "account-deletion-password";
+
 export interface ScheduleAccountDeletionFormProps {
   grace_period_days: number;
   /** Something stops the deletion: the form stays visible but cannot be submitted. */
   blocked: boolean;
-  /** The password input, so the card can focus it after a cancellation. */
-  passwordInputRef?: RefObject<HTMLInputElement | null>;
   onScheduled: (request: AccountDeletionRequestView) => Promise<void> | void;
   /** The server's view changed under us (already scheduled, new blockers): reload the status. */
   onStale: () => Promise<unknown> | void;
@@ -27,7 +28,6 @@ export interface ScheduleAccountDeletionFormProps {
 export function ScheduleAccountDeletionForm({
   grace_period_days,
   blocked,
-  passwordInputRef,
   onScheduled,
   onStale,
 }: ScheduleAccountDeletionFormProps): ReactElement {
@@ -67,10 +67,9 @@ export function ScheduleAccountDeletionForm({
         working, and you can keep it from this page or with the link in the e-mail we send you.
       </p>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="account-deletion-password">Confirm with your password</Label>
+        <Label htmlFor={ACCOUNT_DELETION_PASSWORD_INPUT_ID}>Confirm with your password</Label>
         <PasswordInput
-          id="account-deletion-password"
-          ref={passwordInputRef}
+          id={ACCOUNT_DELETION_PASSWORD_INPUT_ID}
           name="password"
           autoComplete="current-password"
           value={password}
