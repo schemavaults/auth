@@ -38,9 +38,8 @@ export function AccountDeletionImpactSummary({ impact }: AccountDeletionImpactSu
         {impact.organizations_deleted.length > 0 && (
           <li>
             {impact.organizations_deleted.length === 1
-              ? "The organization you are the only member of"
-              : `The ${impact.organizations_deleted.length} organizations you are the only member of`}
-            , with their applications and API servers:{" "}
+              ? "The organization you are the only member of, with its applications and API servers:"
+              : `The ${impact.organizations_deleted.length} organizations you are the only member of, with their applications and API servers:`}{" "}
             {impact.organizations_deleted.map((organization, index) => (
               <span key={organization.organization_id}>
                 {index > 0 && ", "}

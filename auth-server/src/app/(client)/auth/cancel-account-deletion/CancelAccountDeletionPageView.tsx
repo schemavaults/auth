@@ -97,7 +97,9 @@ export function CancelAccountDeletionPageView({ token }: CancelAccountDeletionPa
           <CardDescription>
             {state.kind === "cancelled"
               ? "Your account is no longer scheduled for deletion."
-              : "Your account is scheduled for deletion. Press the button below to cancel the deletion and keep it; you do not need to sign in."}
+              : state.kind === "error" && state.final
+                ? "This link cannot cancel a deletion."
+                : "Your account is scheduled for deletion. Press the button below to cancel the deletion and keep it; you do not need to sign in."}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center justify-center gap-4 py-6 text-center text-sm">

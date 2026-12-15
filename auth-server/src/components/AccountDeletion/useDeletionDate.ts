@@ -20,10 +20,12 @@ function subscribe(): () => void {
 
 /**
  * The browser's clock, to the minute: a snapshot must not change between
- * two reads within a render, and the days left do not need more.
+ * two reads within a render, and the days left do not need more. Rounded
+ * up, not down: rounded down, a request made seconds ago would look as if it
+ * were made in the future and show one day more than its grace period.
  */
 function getClientNow(): number {
-  return Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+  return Math.ceil(Date.now() / MINUTE_MS) * MINUTE_MS;
 }
 
 function getServerNow(): null {
