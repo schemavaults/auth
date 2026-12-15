@@ -22,6 +22,25 @@ import {
   DEFAULT_CLIENT_ERROR_PAGE_FILTERS,
   type ClientErrorPageFilters,
 } from "@/lib/client-errors/client-error-page-filters";
+import type { AccountDeletionDailyReport } from "@/lib/account-deletion/load-account-deletion-daily-report";
+import {
+  ADMIN_PAGES,
+  ALERT_COLOR,
+  BORDER_COLOR,
+  escapeHtml,
+  formatTimestamp,
+  headerCellHtml,
+  linkHtml,
+  moreNotListedHtml,
+  MUTED_COLOR,
+  pluralize,
+  sectionHeadingHtml,
+  statTileHtml,
+  TEXT_COLOR,
+  type AdminPage,
+  type ReportSection,
+} from "./reportHtmlHelpers";
+import { buildAccountDeletionsSection } from "./buildAccountDeletionsSection";
 
 /** The client error reports received during the report window, summarized. */
 export interface DailyReportClientErrors {
@@ -62,49 +81,14 @@ interface BuildReportOpts {
   clientErrors: DailyReportClientErrors;
   /** Organization MFA enforcement activity; the section is left out while no organization requires MFA. */
   organizationMfa: OrganizationMfaDailyReport;
+  /** Pending self-service account deletions; the section is left out while none is pending. */
+  accountDeletions: AccountDeletionDailyReport;
 }
 
 interface ReportContent {
   text: string;
   html: string;
 }
-
-/**
- * Errors and warnings stay red whatever the deployment's theme colors: the
- * color marks a status, not the brand.
- */
-const ALERT_COLOR = "#dc2626";
-const TEXT_COLOR = "#111827";
-const MUTED_COLOR = "#6b7280";
-const BORDER_COLOR = "#e5e7eb";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function formatTimestamp(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 19) + " UTC";
-}
-
-/** Admin console pages the report links to, in the order of the footer's quick links. */
-const ADMIN_PAGES = {
-  dashboard: { path: "/admin", label: "Dashboard" },
-  users: { path: "/admin/users", label: "Users" },
-  organizations: { path: "/admin/organizations", label: "Organizations" },
-  apps: { path: "/admin/apps", label: "Applications" },
-  apis: { path: "/admin/apis", label: "APIs" },
-  errors: { path: "/admin/errors", label: "Server errors" },
-  client_errors: { path: "/admin/client-errors", label: "Client errors" },
-  traces: { path: "/admin/traces", label: "Traces" },
-  settings: { path: "/admin/settings", label: "Settings" },
-} as const satisfies Record<string, { path: string; label: string }>;
-
-type AdminPage = keyof typeof ADMIN_PAGES;
 
 const ADMIN_PAGE_ORDER = Object.keys(ADMIN_PAGES) as AdminPage[];
 
@@ -146,45 +130,8 @@ function clientErrorsDashboardUrl(
   return `${authServerUri}${ADMIN_PAGES.client_errors.path}?${params.toString()}`;
 }
 
-/** A link to `href` in the accent color; `labelHtml` must already be escaped. */
-function linkHtml(accentColor: string, href: string, labelHtml: string, style: string = ""): string {
-  return `<a href="${escapeHtml(href)}" style="color:${accentColor};text-decoration:none;${style}">${labelHtml}</a>`;
-}
-
-/** A section heading (in `color`) with a link to the admin page holding the full picture. */
-function sectionHeadingHtml(
-  accentColor: string,
-  title: string,
-  href: string,
-  linkLabel: string,
-  color: string = accentColor,
-): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
-          <tr>
-            <td align="left" valign="bottom"><h2 style="margin:0;font-size:16px;color:${color};">${escapeHtml(title)}</h2></td>
-            <td align="right" valign="bottom" style="padding-left:12px;white-space:nowrap;">${linkHtml(accentColor, href, `${escapeHtml(linkLabel)} &rarr;`, "font-size:13px;")}</td>
-          </tr>
-        </table>`;
-}
-
-function headerCellHtml(label: string, color: string, align: "left" | "right" = "left"): string {
-  return `<th align="${align}" style="padding:8px 12px;border-bottom:2px solid ${color};color:${TEXT_COLOR};font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">${escapeHtml(label)}</th>`;
-}
-
 function countCellHtml(value: number): string {
   return `<td style="padding:8px 12px;border-bottom:1px solid ${BORDER_COLOR};color:${TEXT_COLOR};font-weight:600;text-align:right;">${value.toLocaleString("en-US")}</td>`;
-}
-
-/** `1 report`, `1,284 reports`. */
-function pluralize(count: number, singular: string, plural: string = `${singular}s`): string {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? singular : plural}`;
-}
-
-/** `+3 more removals not listed`, under a table that lists only part of its rows (empty when it lists them all). */
-function moreNotListedHtml(count: number, singular: string): string {
-  return count > 0
-    ? `\n        <p style="margin:8px 0 0;font-size:12px;color:${MUTED_COLOR};">+${escapeHtml(pluralize(count, `more ${singular}`))} not listed</p>`
-    : "";
 }
 
 /** `value` on one line, cut to `maxLength` characters. */
@@ -199,16 +146,6 @@ function describeChange(current: number, previous: number | null): string | null
   const diff: number = current - previous;
   const sign: string = diff > 0 ? "+" : diff < 0 ? "-" : "±";
   return `${sign}${Math.abs(diff).toLocaleString("en-US")} vs. previous 24h (${previous.toLocaleString("en-US")})`;
-}
-
-function statTileHtml(value: number, label: string, note: { text: string; color: string } | null = null): string {
-  const noteHtml: string = note
-    ? `\n                <div style="margin-top:6px;font-size:12px;color:${note.color};">${escapeHtml(note.text)}</div>`
-    : "";
-  return `<td width="25%" valign="top" style="padding:12px;background:#f9fafb;border:1px solid ${BORDER_COLOR};border-radius:6px;">
-                <div style="font-size:22px;font-weight:700;color:${TEXT_COLOR};">${value.toLocaleString("en-US")}</div>
-                <div style="margin-top:2px;font-size:11px;color:${MUTED_COLOR};text-transform:uppercase;letter-spacing:0.05em;">${escapeHtml(label)}</div>${noteHtml}
-              </td>`;
 }
 
 interface ClientErrorIntakeSummary {
@@ -240,11 +177,6 @@ function summarizeClientErrorIntake(storage: ClientErrorStorageStatus): ClientEr
       ? `Reports are deleted after ${pluralize(storage.retention_days, "day")}`
       : "Reports are kept until an administrator deletes them",
   };
-}
-
-interface ReportSection {
-  html: string;
-  text: readonly string[];
 }
 
 /** Summary statistics of the client error reports received during the window; the details stay on the dashboard. */
@@ -560,6 +492,7 @@ export function buildDailyAdminReport({
   authServerApiServerId,
   clientErrors,
   organizationMfa,
+  accountDeletions,
 }: BuildReportOpts): ReportContent {
   const { users: topMostActiveUsers, active_users_count: activeUsersCount } = mostActiveUsers;
   const moreActiveUsers: number = Math.max(0, activeUsersCount - topMostActiveUsers.length);
@@ -573,6 +506,11 @@ export function buildDailyAdminReport({
     authServerUri,
     accentColor,
     organizationMfa,
+  );
+  const accountDeletionsSection: ReportSection | null = buildAccountDeletionsSection(
+    authServerUri,
+    accentColor,
+    accountDeletions,
   );
   const windowLabel = `${formatTimestamp(windowStart.getTime())} → ${formatTimestamp(windowEnd.getTime())}`;
 
@@ -698,6 +636,7 @@ ${usersRows}
         </table>
       </td>
     </tr>
+    ${accountDeletionsSection?.html ?? ""}
     <tr>
       <td style="padding:8px 32px 24px;">
         ${sectionHeadingHtml(accentColor, `New organizations (${newOrganizations.length})`, adminUrl("organizations"), "All organizations")}
@@ -820,6 +759,10 @@ ${errorsRows}
     }
   }
   textLines.push("");
+  if (accountDeletionsSection) {
+    textLines.push(...accountDeletionsSection.text);
+    textLines.push("");
+  }
   textLines.push(`New organizations (${newOrganizations.length}):`);
   textLines.push(`  → All organizations: ${adminUrl("organizations")}`);
   if (newOrganizations.length === 0) {

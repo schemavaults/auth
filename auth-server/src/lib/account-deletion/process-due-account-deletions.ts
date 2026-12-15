@@ -11,7 +11,7 @@ import {
 import { deleteUser } from "@/lib/auth-db/users/delete-user";
 import captureServerException from "@/lib/captureServerException";
 import type { RedisCache } from "@/lib/redis";
-import { getAccountDeletionBlockers } from "./blockers";
+import { getAccountDeletionSkipReason } from "./skip-reason";
 import {
   ACCOUNT_DELETION_JOB_PAGE_SIZE,
   MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN,
@@ -96,10 +96,9 @@ async function processDueRequest(
 
     const user = await trx.selectFrom("users").where("uid", "=", locked.uid).select(["disabled"]).executeTakeFirst();
     if (!user) return { kind: "cancelled" };
-    if (user.disabled === true) return { kind: "skipped", reason: "account_disabled" };
 
-    const [blocker] = await getAccountDeletionBlockers(trx, locked.uid);
-    if (blocker) return { kind: "skipped", reason: blocker.code };
+    const reason = await getAccountDeletionSkipReason(trx, { uid: locked.uid, disabled: user.disabled === true });
+    if (reason) return { kind: "skipped", reason };
 
     const result = await deleteUser(trx, locked.uid);
     return { kind: "deleted", deleted_organizations: [...result.deleted_organizations] };

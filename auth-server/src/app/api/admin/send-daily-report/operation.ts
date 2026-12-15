@@ -5,7 +5,7 @@ import sendDailyReportHandler from "./sendDailyReportHandler";
 export const DAILY_REPORT_ROUTE = "/api/admin/send-daily-report";
 
 const description =
-  "Builds the last 24 hours' activity report (new users, organizations, organization MFA enforcement, captured server errors, summary statistics of the client error reports received, most active users, most popular apps and APIs, with links into the admin console) and e-mails it to the administrator mailing list.";
+  "Builds the last 24 hours' activity report (new users, pending self-service account deletions with the ones the deletion job holds, organizations, organization MFA enforcement, captured server errors, summary statistics of the client error reports received, most active users, most popular apps and APIs, with links into the admin console) and e-mails it to the administrator mailing list.";
 
 // GET: the scheduled job (cron secret only); POST: platform administrators (session only).
 export const { viaGet: sendDailyReportViaGet, viaPost: sendDailyReportViaPost } = defineScheduledJobOperations({

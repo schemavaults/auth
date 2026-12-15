@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ClientErrorGroupStats, ClientErrorStats } from "@/lib/auth-db/client-errors";
 import type { ClientErrorStorageStatus } from "@/lib/client-errors/row-size";
 import type { OrganizationMfaDailyReport } from "@/lib/auth-db/organization-mfa-requirements";
+import type { AccountDeletionDailyReport } from "@/lib/account-deletion/load-account-deletion-daily-report";
 import type { TopMostActiveUserRow, TopMostActiveUsers } from "@/lib/auth-db/users";
 import type { TopMostPopularAppRow } from "@/lib/auth-db/apps";
 import type { TopMostPopularApiRow } from "@/lib/auth-db/apis";
@@ -83,6 +84,17 @@ const NO_ORGANIZATION_MFA: OrganizationMfaDailyReport = {
   upcoming_removals_total: 0,
 };
 
+/** No account deletion is pending: the section is left out. */
+const NO_ACCOUNT_DELETIONS: AccountDeletionDailyReport = {
+  pending_total: 0,
+  requested_in_window: 0,
+  overdue_total: 0,
+  not_notified: 0,
+  upcoming: [],
+  upcoming_total: 0,
+  overdue: [],
+};
+
 function build(
   clientErrors: Partial<DailyReportClientErrors> = {},
   organizationMfa: Partial<OrganizationMfaDailyReport> = {},
@@ -114,6 +126,7 @@ function build(
       ...clientErrors,
     },
     organizationMfa: { ...NO_ORGANIZATION_MFA, ...organizationMfa },
+    accountDeletions: NO_ACCOUNT_DELETIONS,
     ...overrides,
   });
 }
@@ -311,6 +324,45 @@ describe("buildDailyAdminReport organization MFA enforcement", () => {
     });
     expect(html).toContain("+3 more removals not listed");
     expect(text).toContain("    (+3 more removals not listed)");
+  });
+});
+
+describe("buildDailyAdminReport scheduled account deletions", () => {
+  const pending: AccountDeletionDailyReport = {
+    ...NO_ACCOUNT_DELETIONS,
+    pending_total: 1,
+    upcoming_total: 1,
+    upcoming: [
+      {
+        request_id: "99999999-9999-4999-8999-999999999999",
+        uid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        email: "leaving@example.com",
+        requested_at: WINDOW_END.getTime() - 60 * 60 * 1000,
+        scheduled_for: WINDOW_END.getTime() + 14 * 24 * 60 * 60 * 1000,
+        grace_period_days: 14,
+        notified: true,
+        hold: null,
+      },
+    ],
+  };
+
+  test("is left out while no deletion is pending", () => {
+    const { html, text } = build();
+    expect(html).not.toContain("Scheduled account deletions");
+    expect(text).not.toContain("Scheduled account deletions");
+  });
+
+  test("comes right after the new sign-ups, before the new organizations", () => {
+    const { html, text } = build({}, {}, { accountDeletions: pending });
+    for (const content of [html, text]) {
+      const signUps: number = content.indexOf("New sign-ups (0)");
+      const deletions: number = content.indexOf("Scheduled account deletions (1)");
+      const organizations: number = content.indexOf("New organizations (0)");
+      expect(signUps).toBeGreaterThanOrEqual(0);
+      expect(deletions).toBeGreaterThan(signUps);
+      expect(organizations).toBeGreaterThan(deletions);
+    }
+    expect(text).toContain("leaving@example.com");
   });
 });
 

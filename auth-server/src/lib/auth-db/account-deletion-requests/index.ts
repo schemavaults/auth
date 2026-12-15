@@ -26,3 +26,9 @@ export type { AccountDeletionRequestAwaitingNotification } from "./account-delet
 export { listDueAccountDeletionRequests } from "./list-due-account-deletion-requests";
 export type { DueAccountDeletionCursor } from "./list-due-account-deletion-requests";
 export { lockDueAccountDeletionRequest } from "./lock-due-account-deletion-request";
+
+// The daily admin report
+export { countPendingAccountDeletionRequests } from "./count-pending-account-deletion-requests";
+export type { PendingAccountDeletionRequestCounts } from "./count-pending-account-deletion-requests";
+export { listPendingAccountDeletionRequests } from "./list-pending-account-deletion-requests";
+export type { PendingAccountDeletionRequestWithAccount } from "./list-pending-account-deletion-requests";
