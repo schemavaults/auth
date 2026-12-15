@@ -52,6 +52,9 @@ describe("Page titles", () => {
     cy.title().should("match", /^Register \| .+$/);
     cy.visit("/help");
     cy.title().should("match", /^Help & FAQ \| .+$/);
+    // The e-mailed link's page; opening it changes nothing (no auto-submit).
+    cy.visit("/auth/cancel-account-deletion?token=page-title-probe");
+    cy.title().should("match", /^Keep your account \| .+$/);
   });
 
   it("does not name the organization in an organization page's title", () => {
