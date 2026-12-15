@@ -86,7 +86,8 @@ describe("Account deletion page", () => {
       cy.wait("@schedule").its("response.statusCode").should("eq", 200);
 
       cy.get('[data-testid="account-deletion-pending-panel"]').should("be.visible");
-      cy.get('[data-testid="account-deletion-scheduled-banner"]').should("be.visible");
+      // The banner sits above the page content, scrolled out of view by now.
+      cy.get('[data-testid="account-deletion-scheduled-banner"]').scrollIntoView().should("be.visible");
       pendingRequestId().should("be.a", "string");
 
       // The banner shows on every dashboard page and links back to the page.
