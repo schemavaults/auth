@@ -22,6 +22,12 @@ builds them first):
   fresh `node` process; bins run with `--help`. A few entry points import
   `next/*`, which only resolves inside Next.js; they are listed, with the reason,
   in `ENTRIES_NOT_LOADED_IN_PLAIN_NODE`.
+- `workspace-peer-dependencies.test.ts`: a workspace package that another
+  package peer-depends on is also one of its `workspace:*` devDependencies.
+  Turborepo builds a package's `dependencies` and `devDependencies` before it,
+  not its `peerDependencies`, so a peer-only workspace dependency is not built on
+  a clean checkout (CI) while everything passes on a machine that already has a
+  `dist/`.
 
 ```bash
 bun run test --filter @schemavaults/package-exports-tests

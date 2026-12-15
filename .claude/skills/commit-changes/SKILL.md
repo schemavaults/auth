@@ -68,11 +68,11 @@ cascade.
 | `jwt`                                    | `app-definitions`, `auth-common`                                                                |
 | `auth-client-sdk`                        | `app-definitions`, `auth-common`                                                                |
 | `auth-react-provider`                    | `app-definitions`, `auth-common`, `auth-client-sdk`                                             |
-| `auth-ui`                                | `app-definitions`, `auth-common`, `auth-react-provider` (all peerDeps)                          |
+| `auth-ui`                                | `app-definitions`, `auth-common`, `auth-react-provider` (all peerDeps, and devDeps so that Turborepo builds them first) |
 | `openapi-operations`                     | `auth-common`                                                                                   |
 | `auth-resource-server-codegen-templates` | `auth-react-provider` (the templates import it; devDep). Its devDeps on `jwt`, `auth-common` and `auth-client-sdk` are type-check only; the templates never import them. Its devDep on `auth-server-sdk` is type-check only too: the generated `auth/session/{token,whoami,logout}/route.ts` import `@schemavaults/auth-server-sdk/auth-session-route`, which the consuming app resolves to the `auth-server-sdk` it already runs codegen from (no cascade edge, see the note below) |
 | `auth-server-sdk`                        | `app-definitions`, `auth-common`, `jwt`, `openapi-operations` (optional peerDep + devDep, for the `/openapi-operations` sub-export); **`auth-resource-server-codegen-templates` (build-time copy, see note)** |
-| `trpc-backend-init`                      | `app-definitions`, `auth-server-sdk` (both peerDeps)                                            |
+| `trpc-backend-init`                      | `app-definitions`, `auth-server-sdk` (both peerDeps, and devDeps so that Turborepo builds them first) |
 | `openapi-docs-ui`                        | (none; peerDep on the external `@schemavaults/ui` only)                                          |
 | `auth-server`                            | `app-definitions`, `auth-common`, `jwt`, `auth-client-sdk`, `auth-react-provider`, `auth-ui`, `auth-server-sdk`, `openapi-operations`, `openapi-docs-ui` |
 | `cypress-e2e-auth-tests-helper-commands` | `app-definitions`, `auth-common`, `jwt`                                                         |

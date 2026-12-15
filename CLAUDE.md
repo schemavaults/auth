@@ -30,6 +30,12 @@ and `.d.ts`; keep it in any new package. Import a subpath of a package that has 
 (`crypto-js/sha256.js`), and keep `"type": "module"` and existing files behind every `exports` target. The
 `@schemavaults/package-exports-tests` workspace enforces all of this.
 
+Turborepo builds the workspace packages in a package's `dependencies` and `devDependencies` before it (`^build`),
+not the ones in its `peerDependencies`. A workspace package that is a peer dependency (those of `auth-ui` and
+`trpc-backend-init`, `openapi-operations` for `auth-server-sdk`) is therefore also a `"workspace:*"` devDependency.
+Without it everything still passes on a machine that has a built `dist/` and fails on a clean checkout (CI);
+`@schemavaults/package-exports-tests` checks this as well.
+
 ### Linting
 ```bash
 bun run lint                                         # Lint all packages via Turborepo
