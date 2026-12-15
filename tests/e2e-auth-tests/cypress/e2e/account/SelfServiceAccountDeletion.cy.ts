@@ -216,6 +216,7 @@ describe("Self-service account deletion (DELETE /api/me)", () => {
         // The account page shows why, and does not offer the deletion.
         cy.visit("/account");
         cy.wait_for_page_hydration();
+        cy.get('[data-testid="delete-account-card"]').scrollIntoView().should("be.visible");
         cy.get('[data-testid="delete-account-organizations-blocking"]')
           .should("be.visible")
           .find(`[data-organization-id="${organization_id}"]`)
