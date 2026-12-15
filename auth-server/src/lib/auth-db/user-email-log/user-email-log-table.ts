@@ -2,7 +2,8 @@ import type { Generated, Insertable, Selectable } from "@schemavaults/dbh";
 
 /**
  * The e-mails recorded in USER_EMAIL_LOG: verification and password reset
- * links (migration 00044) and the MFA security alerts (migration 00049).
+ * links (migration 00044), the MFA security alerts (migration 00049) and
+ * the "account scheduled for deletion" e-mail (migration 00062).
  */
 export const userEmailLogEmailTypes = [
   "email_verification",
@@ -11,14 +12,16 @@ export const userEmailLogEmailTypes = [
   "mfa_removed_alert",
   "mfa_admin_reset_alert",
   "mfa_recovery_codes_regenerated_alert",
+  "account_deletion_scheduled",
 ] as const;
 export type UserEmailLogEmailType = (typeof userEmailLogEmailTypes)[number];
 
 /**
  * What triggered the e-mail: the verification e-mail sent at sign-up,
  * something the user did themselves (verification resend, forgotten
- * password, an MFA change), or an administrator's action from
- * /admin/users/[uid] (a verification resend, an MFA reset).
+ * password, an MFA change, scheduling their account's deletion), or an
+ * administrator's action from /admin/users/[uid] (a verification resend,
+ * an MFA reset).
  */
 export const userEmailLogSources = ["registration", "user_request", "admin_request"] as const;
 export type UserEmailLogSource = (typeof userEmailLogSources)[number];
