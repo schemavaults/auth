@@ -248,13 +248,16 @@ banner and `withdrawAccountDeletionWithToken`):
   status, with a retry button when loading fails. Without a request it shows
   `AccountDeletionImpactSummary` (what gets deleted, sole-member organizations linked
   to `/orgs/<id>`). Then, if the setting allows it, `AccountDeletionBlockers` (each
-  blocker with its way out, organizations linked) and `ScheduleAccountDeletionForm`;
-  otherwise the "turned off by the administrator" notice. With a request it shows
+  blocker with its way out, organizations linked) and `ScheduleAccountDeletionForm`
+  (not shown to administrators, see below); otherwise the "turned off by the administrator" notice. With a request it shows
   `AccountDeletionPendingPanel`, below `AccountDeletionBlockers` in its `pending` form
   when something blocks the request (the job will skip it). Focus moves to the panel heading after scheduling and
   to the password input after cancelling; cancelling also shows a toast.
 - `ScheduleAccountDeletionForm`: password input and a destructive "Delete my
   account" submit, disabled while blocked or empty; no extra confirmation dialog.
+  The card does not render it at all while a blocker the user cannot resolve
+  applies (`hasUnresolvableAccountDeletionBlocker()` in `AccountDeletionBlockers.tsx`:
+  `administrator`); with only `sole_owner_of_organizations` it stays, disabled.
   `account_deletion_already_scheduled` / `_blocked` / `_disabled` answers reload the
   status.
 - `AccountDeletionBlockers` (`data-testid="account-deletion-blockers"`): each blocker
@@ -323,7 +326,7 @@ the public page `confirm-cancel-account-deletion-button`,
   superuser), the job deleting the account and its sole-member organization, the job
   skipping a user promoted during the grace period, only administrators running it)
   and `AccountDeletionPage.cy.ts` (the page, the banner, the public cancel page with
-  a valid and an invalid token, an administrator's blocked form). The new routes are also
+  a valid and an invalid token, an administrator seeing the notice and no form). The new routes are also
   in `misc/UnauthenticatedApiRequests.cy.ts`, `admin/RegularUserAdminApiForbidden.cy.ts`,
   `misc/PageTitles.cy.ts` and `api_contract/AuthServerOpenApiDocument.cy.ts`. The job
   processes every due request in the database: specs only assert about the accounts

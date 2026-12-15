@@ -18,7 +18,7 @@ import { useAuthServerFriendlyName } from "@/components/Wordmark";
 import type { AccountDeletionRequestView, AccountDeletionStatus } from "@/lib/account-deletion/types";
 import { useAccountDeletionStatus } from "./useAccountDeletionStatus";
 import { AccountDeletionImpactSummary } from "./AccountDeletionImpactSummary";
-import { AccountDeletionBlockers } from "./AccountDeletionBlockers";
+import { AccountDeletionBlockers, hasUnresolvableAccountDeletionBlocker } from "./AccountDeletionBlockers";
 import { AccountDeletionPendingPanel } from "./AccountDeletionPendingPanel";
 import { ACCOUNT_DELETION_PASSWORD_INPUT_ID, ScheduleAccountDeletionForm } from "./ScheduleAccountDeletionForm";
 
@@ -34,7 +34,8 @@ export interface AccountDeletionCardProps {
 /**
  * The `/account/deletion` page: what deleting the account deletes, and
  * either the form that schedules the deletion (password + destructive
- * submit), what stops it, the administrator's "turned off" note, or the
+ * submit; not shown while a blocker the user cannot resolve applies), what
+ * stops it, the administrator's "turned off" note, or the
  * pending deletion with "Keep my account" (and what stops the scheduled job
  * from deleting the account, if anything does).
  */
@@ -113,12 +114,15 @@ export function AccountDeletionCard({ className, preloaded }: AccountDeletionCar
         {status.enabled ? (
           <>
             <AccountDeletionBlockers blockers={status.blockers} />
-            <ScheduleAccountDeletionForm
-              grace_period_days={status.grace_period_days}
-              blocked={status.blockers.length > 0}
-              onScheduled={handleScheduled}
-              onStale={() => mutate()}
-            />
+            {/* A blocker the user can resolve keeps the form, disabled; one they cannot hides it. */}
+            {!hasUnresolvableAccountDeletionBlocker(status.blockers) && (
+              <ScheduleAccountDeletionForm
+                grace_period_days={status.grace_period_days}
+                blocked={status.blockers.length > 0}
+                onScheduled={handleScheduled}
+                onStale={() => mutate()}
+              />
+            )}
           </>
         ) : (
           <Alert role="status" data-testid="account-deletion-disabled-notice">

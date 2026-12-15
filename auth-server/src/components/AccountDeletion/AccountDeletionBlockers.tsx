@@ -45,12 +45,21 @@ export interface AccountDeletionBlockersProps {
   pending?: boolean;
 }
 
+/**
+ * Whether a blocker the user cannot resolve themselves applies: nothing in
+ * the product removes the administrator flag, so an administrator's account
+ * is deleted by another administrator, never through this page. The other
+ * blockers can be resolved (e.g. by handing over an organization).
+ */
+export function hasUnresolvableAccountDeletionBlocker(blockers: readonly AccountDeletionBlocker[]): boolean {
+  return blockers.some((blocker) => blocker.code === "administrator");
+}
+
 function blockersTitle(blockers: readonly AccountDeletionBlocker[], pending: boolean): string {
   if (pending) {
     return "Your account will not be deleted while this applies";
   }
-  // Nothing in the product removes the administrator flag: no "yet".
-  if (blockers.some((blocker) => blocker.code === "administrator")) {
+  if (hasUnresolvableAccountDeletionBlocker(blockers)) {
     return "You cannot delete this account yourself";
   }
   return "Your account cannot be deleted yet";

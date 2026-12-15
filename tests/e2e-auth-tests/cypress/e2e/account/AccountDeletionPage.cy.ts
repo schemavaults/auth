@@ -7,7 +7,7 @@
 //     opening it changes nothing until its button is pressed, which cancels
 //     the deletion; an invalid token shows an error,
 //   - an administrator sees that administrators cannot delete their own
-//     account, with the submit disabled.
+//     account, and no form to schedule the deletion.
 // No mail server is configured in the E2E environment, so the token comes
 // from the test-only `GET /api/test/account-deletion-cancel-token/{email}`.
 
@@ -170,8 +170,9 @@ describe("Account deletion page", () => {
       .scrollIntoView()
       .should("be.visible")
       .and("contain.text", "Administrators cannot delete their own account");
-    cy.get('[data-testid="account-deletion-password-input"]').should("exist");
-    cy.get('[data-testid="schedule-account-deletion-button"]').should("be.disabled");
+    // Nothing an administrator can do here resolves it: no form at all.
+    cy.get('[data-testid="account-deletion-password-input"]').should("not.exist");
+    cy.get('[data-testid="schedule-account-deletion-button"]').should("not.exist");
     cy.get('[data-testid="account-deletion-pending-panel"]').should("not.exist");
     cy.logout_via_request();
   });
