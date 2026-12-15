@@ -13,7 +13,9 @@
 //   configured, the mail server's refusal, ...); the full error is still
 //   captured to the ERRORS table by the caller.
 // - Rows go with the user (ON DELETE CASCADE); requested_by is set to NULL
-//   when the administrator's account is deleted.
+//   when the administrator's account is deleted. Rows older than the
+//   `user_email_log_retention_days` server setting are deleted by the daily
+//   /api/admin/logs/purge-expired job.
 
 import type { Kysely } from "@schemavaults/dbh";
 import { sql } from "@/sql";

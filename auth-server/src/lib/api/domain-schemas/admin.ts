@@ -213,3 +213,34 @@ export const DailyAdminReportResult = z
 export const DailyAdminReportFailure = z
   .object({ ok: z.literal(false), message: z.string() })
   .openapi("DailyAdminReportFailure");
+
+/** What a run of the log retention job did to one log. */
+export const LogRetentionPurge = z
+  .object({
+    retention_days: z.number().int().nonnegative().openapi({
+      description: "The log's retention setting, in days (0: retention is off and nothing is deleted)",
+    }),
+    deleted: z.number().int().nonnegative().openapi({ description: "Rows of the log deleted by this run" }),
+    cutoff: z.number().int().nonnegative().nullable().openapi({
+      description: "Rows created before this instant (Unix epoch milliseconds) were deleted; null when retention is off",
+    }),
+  })
+  .openapi("LogRetentionPurge");
+
+/** Body of a successful run of the log retention job (`/api/admin/logs/purge-expired`). */
+export const ExpiredLogsPurgeResult = z
+  .object({
+    success: z.literal(true),
+    message: z.string(),
+    data: z
+      .object({
+        audit_events: LogRetentionPurge,
+        server_errors: LogRetentionPurge,
+        user_email_log: LogRetentionPurge,
+      })
+      .openapi({
+        description:
+          "Per log: `audit_events` (the audit logs, `audit_events_retention_days`), `server_errors` (the captured server errors of `/admin/errors`, `server_errors_retention_days`) and `user_email_log` (the e-mails sent to users, `user_email_log_retention_days`)",
+      }),
+  })
+  .openapi("ExpiredLogsPurgeResult");

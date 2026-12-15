@@ -67,6 +67,9 @@ describe("Admin settings API", () => {
         "accept_client_error_reports",
         "client_error_reports_max_storage_mb",
         "client_error_reports_retention_days",
+        "audit_events_retention_days",
+        "server_errors_retention_days",
+        "user_email_log_retention_days",
       ]) {
         expect(keys, `settings include ${expected}`).to.include(expected);
       }

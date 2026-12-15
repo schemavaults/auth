@@ -30,6 +30,8 @@
 //   organization's log, and rows that also name another account (who they
 //   acted on, or who acted on them), are kept with the deleted uid set to
 //   NULL and the address as it was.
+// - Rows older than the `audit_events_retention_days` server setting are
+//   deleted by the daily /api/admin/logs/purge-expired job.
 
 import type { Kysely } from "@schemavaults/dbh";
 import { sql } from "@/sql";

@@ -1,6 +1,6 @@
 ---
 name: audit-log
-description: The user and organization audit logs of the auth server — the `AUDIT_EVENTS` table (migration 00054, with the triggers that detach a deleted organization's rows and delete a deleted user's), `recordAuditEvent()` and the event type list (`auth-server/src/lib/audit-log/`), which handlers record which event, `GET /api/me/audit-log` and `GET /api/organizations/{organization_id}/audit-log` (cursor pagination, who may read them, when `ip_address` / `user_agent` are returned), and the `/account/audit-log` and `/orgs/{organization_id}/audit-log` pages (`AuditLogCard`). Use when adding or changing a security-relevant action (it probably needs an event), adding an event type, or touching the audit log endpoints, pages or table.
+description: The user and organization audit logs of the auth server — the `AUDIT_EVENTS` table (migration 00054, with the triggers that detach a deleted organization's rows and delete a deleted user's), `recordAuditEvent()` and the event type list (`auth-server/src/lib/audit-log/`), which handlers record which event, `GET /api/me/audit-log` and `GET /api/organizations/{organization_id}/audit-log` (cursor pagination, who may read them, when `ip_address` / `user_agent` are returned), the `/account/audit-log` and `/orgs/{organization_id}/audit-log` pages (`AuditLogCard`), and the retention period (`audit_events_retention_days`, applied by the daily `/api/admin/logs/purge-expired` job). Use when adding or changing a security-relevant action (it probably needs an event), adding an event type, or touching the audit log endpoints, pages or table.
 ---
 
 # Audit logs
@@ -58,10 +58,20 @@ Both are handled by triggers in the migration, so every deletion path is covered
 - **Organization deleted:** its rows are detached (`organization_id` moves into `details.organization_id`). Organization ids are chosen by users and can be claimed again; a later organization of the same id must not see its predecessor's log. Detached rows stay in the logs of the users they name.
 - **User deleted:** rows outside any organization's log that name no other remaining account are deleted. Rows that also name someone else, or belong to an organization's log, are kept with the deleted uid set to NULL.
 
+## Retention
+
+Events are deleted once they are older than the `audit_events_retention_days` server setting (default 90 days, the
+period the privacy policy gives for security logs; 0 keeps them; editable on `/admin/settings`). The daily scheduled
+job `GET`/`POST /api/admin/logs/purge-expired` (`src/app/api/admin/logs/purge-expired/`, `src/lib/log-retention/`,
+`deleteAuditEventsBefore()` in `src/lib/auth-db/audit-events/`) applies it together with the retention of `ERRORS`
+(`server_errors_retention_days`) and `USER_EMAIL_LOG` (`user_email_log_retention_days`). It deletes by `created_at`
+alone, from every user's and organization's log alike, so a user's or an organization's older history goes too;
+the deletion triggers above still apply before then. The job records nothing in the audit log.
+
 ## Tests
 
 - Unit: `src/lib/audit-log/*.test.ts` (row building, redaction, cursors, wording).
-- E2E: `organizations/AuditLogApi.cy.ts` (who may read, redaction, pagination, the reused organization id), `organizations/InvitationAccountEnumeration.cy.ts` (invitation events name the invitee only as the invitation did) and `account/AccountAuditLogPage.cy.ts`.
+- E2E: `organizations/AuditLogApi.cy.ts` (who may read, redaction, pagination, the reused organization id), `organizations/InvitationAccountEnumeration.cy.ts` (invitation events name the invitee only as the invitation did) and `account/AccountAuditLogPage.cy.ts`. The retention job: `src/lib/log-retention/*.test.ts`, `src/app/api/admin/logs/purge-expired/purge-handler.test.ts` and `admin/AdminLogRetentionApi.cy.ts`.
 
 ### Service accounts in an organization's log
 
@@ -69,6 +79,5 @@ Both are handled by triggers in the migration, so every deletion path is covered
 
 ## Not built yet
 
-- No retention job: rows are kept until their user or organization is deleted.
 - No administrator view of another user's log.
 - App and API server management (secrets, callback URLs, scopes) records no events yet.

@@ -22,6 +22,7 @@ import {
   purgeExpiredClientErrorsViaGet,
   purgeExpiredClientErrorsViaPost,
 } from "@/app/api/admin/client-errors/purge-expired/operation";
+import { purgeExpiredLogsViaGet, purgeExpiredLogsViaPost } from "@/app/api/admin/logs/purge-expired/operation";
 import {
   enforceOrganizationMfaRequirementsViaGet,
   enforceOrganizationMfaRequirementsViaPost,
@@ -68,6 +69,8 @@ export const adminOperations: readonly AnyOperationDefinition[] = [
   purgeClientErrorsBefore,
   purgeExpiredClientErrorsViaGet,
   purgeExpiredClientErrorsViaPost,
+  purgeExpiredLogsViaGet,
+  purgeExpiredLogsViaPost,
   listServerTraces,
   listServerTraceOperations,
   sendDailyReportViaGet,

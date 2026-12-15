@@ -11,10 +11,12 @@ mock.module("server-only", () => ({}));
 async function scheduledJobs(): Promise<Record<string, readonly [AnyOperationDefinition, AnyOperationDefinition]>> {
   const dailyReport = await import("@/app/api/admin/send-daily-report/operation");
   const purge = await import("@/app/api/admin/client-errors/purge-expired/operation");
+  const logs = await import("@/app/api/admin/logs/purge-expired/operation");
   const mfa = await import("@/app/api/admin/organizations/enforce-mfa-requirements/operation");
   return {
     "/api/admin/send-daily-report": [dailyReport.sendDailyReportViaGet, dailyReport.sendDailyReportViaPost],
     "/api/admin/client-errors/purge-expired": [purge.purgeExpiredClientErrorsViaGet, purge.purgeExpiredClientErrorsViaPost],
+    "/api/admin/logs/purge-expired": [logs.purgeExpiredLogsViaGet, logs.purgeExpiredLogsViaPost],
     "/api/admin/organizations/enforce-mfa-requirements": [
       mfa.enforceOrganizationMfaRequirementsViaGet,
       mfa.enforceOrganizationMfaRequirementsViaPost,
