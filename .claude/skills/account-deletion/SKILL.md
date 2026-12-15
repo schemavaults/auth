@@ -172,8 +172,15 @@ the CSRF rules in CLAUDE.md).
 
 `processDueAccountDeletions()`:
 
-1. Lists due requests (`scheduled_for <= now`), earliest first, at most
-   `MAX_ACCOUNT_DELETIONS_PER_RUN` (100).
+1. Walks the due requests (`scheduled_for <= now`) oldest first, in keyset pages of
+   `ACCOUNT_DELETION_JOB_PAGE_SIZE` (50) on `(scheduled_for, request_id)`
+   (`listDueAccountDeletionRequests({ now, limit, after })`). The cursor moves past
+   every examined request whatever its outcome, so requests that stay pending
+   (skipped, failed) never hold newer ones back. The walk stops once
+   `MAX_ACCOUNT_DELETIONS_PER_RUN` (100) accounts were deleted (skipped and failed
+   requests do not count), `MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN` (1000)
+   requests were examined, or the due requests run out. The constants are in
+   `policy.ts`; the operation's description states both caps.
 2. Per request, one transaction: lock the row (`lockDueAccountDeletionRequest()`,
    `SELECT … FOR UPDATE`) and re-check it still exists and is still due (a
    cancellation that committed first wins; a later one waits for the lock and finds
@@ -221,28 +228,63 @@ no guessing limit; it bounds the work an anonymous caller can cause.
 
 ## UI
 
-Per the feature's design (check the files before relying on details):
+`src/components/AccountDeletion/` (barrel `index.ts` exports the hook, the card, the
+banner and `withdrawAccountDeletionWithToken`):
 
-- `src/components/AccountDeletion/`: `useAccountDeletionStatus()` (SWR on
-  `MY_ACCOUNT_DELETION_ENDPOINT`, one shared key so the page's mutations update the
-  banner), `AccountDeletionCard` (what gets deleted, the grace period, blockers with
-  links to `/orgs/<id>`, the disabled-by-setting note, the password form; once
-  pending, the deletion date "on or shortly after" — the job runs daily — whether the
-  e-mail went out, and "Keep my account"), `AccountDeletionScheduledBanner` (in
-  `src/app/(client)/(authenticated)/layout.tsx` next to the other banners; renders
-  nothing without a pending request, for service accounts, or when the lookup fails).
-- `src/app/(client)/(authenticated)/account/deletion/page.tsx`: route guard with
-  `next_href: "/account/deletion"`, SSR preload with `loadAccountDeletionStatus()`.
-  `/account` links to it from a "Delete account" card.
-- `src/app/(client)/auth/cancel-account-deletion/page.tsx`: public; reads `?token=`
-  and shows a "Keep my account" button that posts it (no auto-submit), then a success
-  or an invalid-link state.
+- `useAccountDeletionStatus({ initialData?, enabled? })`: SWR on the one key
+  `MY_ACCOUNT_DELETION_ENDPOINT` (`GET /api/me/account-deletion`). Every caller shares
+  it, so the card's `mutate()` after a schedule or cancel updates the dashboard banner
+  without a reload. `enabled: false` sends no request.
+- `account-deletion-requests.ts`: `requestAccountDeletion(password)` (POST),
+  `withdrawAccountDeletion()` (DELETE), `withdrawAccountDeletionWithToken(token)` (the
+  public cancel). Each returns `{ ok, message, data }` or `{ ok: false, status,
+  message, error }`, and the UI shows the endpoint's `message`.
+- `AccountDeletionCard`: the `/account/deletion` page. It takes the SSR `preloaded`
+  status, with a retry button when loading fails. Without a request it shows
+  `AccountDeletionImpactSummary` (what gets deleted, sole-member organizations linked
+  to `/orgs/<id>`). Then, if the setting allows it, `AccountDeletionBlockers` (each
+  blocker with its way out, organizations linked) and `ScheduleAccountDeletionForm`;
+  otherwise the "turned off by the administrator" notice. With a request it shows
+  `AccountDeletionPendingPanel`. Focus moves to the panel heading after scheduling and
+  to the password input after cancelling; cancelling also shows a toast.
+- `ScheduleAccountDeletionForm`: password input and a destructive "Delete my
+  account" submit, disabled while blocked or empty; no extra confirmation dialog.
+  `account_deletion_already_scheduled` / `_blocked` / `_disabled` answers reload the
+  status.
+- `AccountDeletionPendingPanel`: the deletion date "on or shortly after" (the job runs
+  daily) and the days left, whether the e-mail went out, and "Keep my account"
+  (DELETE; a 404 reloads the status). `AccountDeletionError` is the inline error of
+  both actions.
+- `useDeletionDate(scheduled_for)`: date label in the viewer's locale and the days
+  left. Both are null during the server render and hydration, filled in on the client.
+- `AccountDeletionScheduledBanner`: first of the banners in
+  `src/app/(client)/(authenticated)/layout.tsx`, a destructive `Banner` with a link
+  to `/account/deletion`. It sends no request without a signed-in user or for a
+  service account (`enabled: false`), and renders nothing without a pending request
+  or when the lookup fails.
+
+Pages:
+
+- `src/app/(client)/(authenticated)/account/deletion/` (`page.tsx` +
+  `account-deletion-page-view.tsx`): `withAuthenticatedServerComponentRouteGuard`
+  with `next_href: "/account/deletion"`. It preloads with
+  `loadAccountDeletionStatus()`; on failure it reports with `reportServerException`
+  and lets the card fetch. `/account` (`auth-dashboard-account-page-view.tsx`) links
+  to it from a "Delete account" card that service accounts do not see.
+- `src/app/(client)/auth/cancel-account-deletion/` (`page.tsx` +
+  `CancelAccountDeletionPageView.tsx`): public. The server reads `?token=` and passes
+  it to the view. The page never submits on load; only its "Keep my account" button
+  posts the token. The token stays in the URL (nothing rewrites it). Without a token
+  the page shows the error state at once. A 404 `invalid_account_deletion_cancel_token`
+  is final: the button goes away and the footer link becomes "Sign in to manage it"
+  (`/account/deletion`). Other errors keep the button. On success the page
+  revalidates the shared SWR key, in case the same browser is signed in.
 - `PAGE_TITLES`: `/account/deletion` "Delete account", `/auth/cancel-account-deletion`
   "Keep your account". `/auth/cancel-account-deletion` is in
   `CRAWLER_DISALLOWED_PATH_PREFIXES`; `/account` already covers the other page.
 
-`data-testid`s the E2E specs select by: `manage-account-deletion-link`,
-`account-deletion-card`, `account-deletion-password-input`,
+`data-testid`s the E2E specs select by: `manage-account-deletion-link` (on
+`/account`), `account-deletion-card`, `account-deletion-password-input`,
 `schedule-account-deletion-button`, `account-deletion-blockers`,
 `account-deletion-disabled-notice`, `account-deletion-pending-panel`,
 `cancel-account-deletion-button`, `account-deletion-error`,
@@ -273,6 +315,20 @@ the public page `confirm-cancel-account-deletion-button`,
   `misc/PageTitles.cy.ts` and `api_contract/AuthServerOpenApiDocument.cy.ts`. The job
   processes every due request in the database: specs only assert about the accounts
   they created.
+
+## Known limits
+
+- The job locks only the request row. A membership or role change that commits
+  between its blocker check and `deleteUser()` (for example another member joining an
+  organization the user solely owns) is not seen, and the organization can be left
+  without an owner. That is the same outcome as an administrator deleting the user.
+  The window is narrow.
+- The examine cap restarts from the oldest due request on every run. With more than
+  `MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN` requests that stay pending
+  (disabled, blocked, failing), later due requests are not reached until enough of
+  them are resolved.
+- The job's retried e-mails are logged in `USER_EMAIL_LOG` with `source:
+  "user_request"`, like the first one; the log does not tell them apart.
 
 ## Not built
 
