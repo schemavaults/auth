@@ -378,3 +378,56 @@ export const ORGANIZATION_INVITATION_INVITEE_EMAIL_RATE_LIMIT: RateLimitConfig =
   windowSeconds: ORGANIZATION_INVITATION_INVITEE_RATE_LIMIT.windowSeconds,
   keySource: "email",
 };
+
+/**
+ * The limits below bound self-service account deletion.
+ *
+ * Scheduling attempts per IP (POST /api/me/account-deletion), whatever
+ * their outcome: the endpoint verifies a password, so one address must not
+ * try many accounts' sessions. Someone deleting their own account sends a
+ * handful of requests at most.
+ */
+export const ACCOUNT_DELETION_IP_RATE_LIMIT: RateLimitConfig = {
+  name: "account-deletion-ip",
+  maxAttempts: 30,
+  windowSeconds: 60 * 60,
+  keySource: "ip",
+};
+
+/**
+ * Wrong passwords per account while scheduling its deletion, across IPs
+ * (failure-counted). A budget of its own on purpose: sharing the login
+ * lockout would let a hijacked session lock the owner out of signing in.
+ * Five guesses per quarter hour make the password hopeless to guess.
+ */
+export const ACCOUNT_DELETION_PASSWORD_LOCKOUT: RateLimitConfig = {
+  name: "account-deletion-password",
+  maxAttempts: 5,
+  windowSeconds: 15 * 60,
+  keySource: "uid",
+};
+
+/**
+ * Deletion requests created per account (each one e-mails the account's
+ * address), so schedule -> cancel -> schedule cannot turn the endpoint into
+ * a mail loop. Nobody changes their mind five times a day.
+ */
+export const ACCOUNT_DELETION_REQUEST_RATE_LIMIT: RateLimitConfig = {
+  name: "account-deletion-request",
+  maxAttempts: 5,
+  windowSeconds: 24 * 60 * 60,
+  keySource: "uid",
+};
+
+/**
+ * Cancellations with an e-mailed token per IP (POST
+ * /api/auth/account-deletion/cancel). The token is 256-bit random, so this
+ * is no guessing limit (none is needed); it only bounds the work an
+ * anonymous caller can cause. Same budget as the e-mail verification link.
+ */
+export const ACCOUNT_DELETION_CANCEL_TOKEN_RATE_LIMIT: RateLimitConfig = {
+  name: "account-deletion-cancel-token",
+  maxAttempts: VERIFY_EMAIL_CONFIRM_RATE_LIMIT.maxAttempts,
+  windowSeconds: VERIFY_EMAIL_CONFIRM_RATE_LIMIT.windowSeconds,
+  keySource: "ip",
+};

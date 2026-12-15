@@ -29,10 +29,9 @@ async function isLastAdministrator(db: Db, uid: string): Promise<boolean> {
  *   of are not a blocker: they are deleted with it.
  */
 export async function getAccountDeletionBlockers(db: Db, uid: string): Promise<AccountDeletionBlocker[]> {
-  const [lastAdministrator, memberships] = await Promise.all([
-    isLastAdministrator(db, uid),
-    listAccountOrganizationMemberships(db, uid),
-  ]);
+  // One after the other: the scheduled job runs this inside its transaction.
+  const lastAdministrator: boolean = await isLastAdministrator(db, uid);
+  const memberships = await listAccountOrganizationMemberships(db, uid);
   const blockers: AccountDeletionBlocker[] = [];
   if (lastAdministrator) {
     blockers.push({ code: "last_administrator" });

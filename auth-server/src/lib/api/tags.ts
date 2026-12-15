@@ -37,7 +37,7 @@ export const API_TAG_DESCRIPTIONS: readonly { name: ApiTag; description: string 
   },
   {
     name: API_TAGS.account,
-    description: "The signed-in user's own profile, organization memberships, invitations, connected apps and audit log.",
+    description: "The signed-in user's own profile, organization memberships, invitations, connected apps, audit log and account deletion.",
   },
   {
     name: API_TAGS.apps,

@@ -11,6 +11,9 @@ export const DEFAULT_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 14;
 export const MIN_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 1;
 export const MAX_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 90;
 
+/** Due requests the scheduled job handles per run; the rest wait for the next day's run. */
+export const MAX_ACCOUNT_DELETIONS_PER_RUN = 100;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** When a deletion requested at `requested_at` is due (Unix epoch milliseconds). */

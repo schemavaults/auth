@@ -11,8 +11,7 @@ export interface AccountDeletionRequestAwaitingNotification extends AccountDelet
 
 /**
  * Pending, not-yet-due requests whose e-mail the mail server has not
- * accepted, oldest first. Disabled accounts are left out (they cannot sign
- * in to manage the request; the job leaves their requests pending).
+ * accepted, oldest first.
  */
 export async function listAccountDeletionRequestsAwaitingNotification(
   db: Db,
@@ -23,7 +22,6 @@ export async function listAccountDeletionRequestsAwaitingNotification(
     .innerJoin("users as u", "u.uid", "r.uid")
     .where("r.notification_sent_at", "is", null)
     .where("r.scheduled_for", ">", now)
-    .where((eb) => eb.or([eb("u.disabled", "is", null), eb("u.disabled", "=", false)]))
     .select(REQUEST_COLUMNS.map((column) => `r.${column}` as const))
     .select(["u.email", "u.display_name", "u.first_name"])
     .orderBy("r.requested_at", "asc")
