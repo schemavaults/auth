@@ -19,7 +19,7 @@ describe("retentionCutoffMs", () => {
 
 describe("RETAINED_LOGS", () => {
   test("lists every log once, in purge order", () => {
-    expect([...RETAINED_LOG_NAMES].sort()).toEqual(Object.keys(RETAINED_LOGS).sort());
+    expect<string[]>([...RETAINED_LOG_NAMES].sort()).toEqual(Object.keys(RETAINED_LOGS).sort());
     expect(new Set(RETAINED_LOG_NAMES).size).toBe(RETAINED_LOG_NAMES.length);
   });
 
