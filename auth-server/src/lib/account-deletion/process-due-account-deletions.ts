@@ -6,12 +6,17 @@ import {
   listDueAccountDeletionRequests,
   lockDueAccountDeletionRequest,
   type AccountDeletionRequest,
+  type DueAccountDeletionCursor,
 } from "@/lib/auth-db/account-deletion-requests";
 import { deleteUser } from "@/lib/auth-db/users/delete-user";
 import captureServerException from "@/lib/captureServerException";
 import type { RedisCache } from "@/lib/redis";
 import { getAccountDeletionBlockers } from "./blockers";
-import { MAX_ACCOUNT_DELETIONS_PER_RUN } from "./policy";
+import {
+  ACCOUNT_DELETION_JOB_PAGE_SIZE,
+  MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN,
+  MAX_ACCOUNT_DELETIONS_PER_RUN,
+} from "./policy";
 import { retryAccountDeletionNotifications, type AccountDeletionNotificationResult } from "./retry-account-deletion-notifications";
 import type { AccountDeletionSkipReason } from "./types";
 
@@ -37,6 +42,35 @@ export interface ProcessDueAccountDeletionsResult {
   /** Due requests whose deletion failed (recorded to the ERRORS table); they stay pending. */
   failed: number;
   notifications: AccountDeletionNotificationResult;
+}
+
+/** Processes one due request into `result`. Never throws: a failure is recorded and counted. */
+async function processOne(
+  db: Kysely<AuthDatabase>,
+  request: AccountDeletionRequest,
+  now: number,
+  result: ProcessDueAccountDeletionsResult,
+): Promise<void> {
+  const { uid, request_id, scheduled_for } = request;
+  try {
+    const outcome = await processDueRequest(db, request, now);
+    if (outcome.kind === "deleted") {
+      console.log(
+        `[processDueAccountDeletions] Deleted account '${uid}' (request '${request_id}', due ${new Date(scheduled_for).toISOString()}; deleted organizations: ${JSON.stringify(outcome.deleted_organizations)})`,
+      );
+      result.deleted.push({ uid, request_id, scheduled_for, deleted_organizations: outcome.deleted_organizations });
+    } else if (outcome.kind === "skipped") {
+      result.skipped.push({ uid, request_id, scheduled_for, reason: outcome.reason });
+    }
+  } catch (e: unknown) {
+    result.failed += 1;
+    console.error(`[processDueAccountDeletions] Failed to delete account '${uid}' (request '${request_id}'):`, e);
+    await captureServerException(db, e, {
+      op_name: "processDueAccountDeletions.processDueRequest",
+      uid,
+      context: { request_id, nonFatal: true },
+    });
+  }
 }
 
 type DueRequestOutcome =
@@ -73,12 +107,16 @@ async function processDueRequest(
 }
 
 /**
- * The scheduled job of self-service account deletion: deletes the accounts
- * whose grace period ended (at most {@link MAX_ACCOUNT_DELETIONS_PER_RUN},
- * oldest first), leaves disabled and blocked ones pending, and retries the
- * e-mails the mail server has not accepted yet. A failed deletion is
- * recorded and counted; it never stops the run. Records no audit event:
- * the deleted account's own rows go with it.
+ * The scheduled job of self-service account deletion: walks the due
+ * requests oldest first (keyset pages on `(scheduled_for, request_id)`),
+ * deletes their accounts, leaves disabled and blocked ones pending, and
+ * retries the e-mails the mail server has not accepted yet. The walk stops
+ * once {@link MAX_ACCOUNT_DELETIONS_PER_RUN} accounts were deleted, the due
+ * requests are exhausted, or {@link MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN}
+ * requests were examined. Requests that stay pending (skipped or failed) are
+ * passed over by the cursor, so they cannot starve newer ones. A failed
+ * deletion is recorded and counted; it never stops the run. Records no
+ * audit event: the deleted account's own rows go with it.
  */
 export async function processDueAccountDeletions({
   db,
@@ -91,7 +129,6 @@ export async function processDueAccountDeletions({
   now?: number;
   environment?: SchemaVaultsAppEnvironment;
 }): Promise<ProcessDueAccountDeletionsResult> {
-  const due = await listDueAccountDeletionRequests(db, { now, limit: MAX_ACCOUNT_DELETIONS_PER_RUN });
   const result: ProcessDueAccountDeletionsResult = {
     deleted: [],
     skipped: [],
@@ -99,27 +136,25 @@ export async function processDueAccountDeletions({
     notifications: { sent: 0, failed: 0 },
   };
 
-  for (const request of due) {
-    const { uid, request_id, scheduled_for } = request;
-    try {
-      const outcome = await processDueRequest(db, request, now);
-      if (outcome.kind === "deleted") {
-        console.log(
-          `[processDueAccountDeletions] Deleted account '${uid}' (request '${request_id}', due ${new Date(scheduled_for).toISOString()}; deleted organizations: ${JSON.stringify(outcome.deleted_organizations)})`,
-        );
-        result.deleted.push({ uid, request_id, scheduled_for, deleted_organizations: outcome.deleted_organizations });
-      } else if (outcome.kind === "skipped") {
-        result.skipped.push({ uid, request_id, scheduled_for, reason: outcome.reason });
-      }
-    } catch (e: unknown) {
-      result.failed += 1;
-      console.error(`[processDueAccountDeletions] Failed to delete account '${uid}' (request '${request_id}'):`, e);
-      await captureServerException(db, e, {
-        op_name: "processDueAccountDeletions.processDueRequest",
-        uid,
-        context: { request_id, nonFatal: true },
-      });
+  let examined = 0;
+  let after: DueAccountDeletionCursor | undefined;
+  walk: while (
+    result.deleted.length < MAX_ACCOUNT_DELETIONS_PER_RUN &&
+    examined < MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN
+  ) {
+    const page = await listDueAccountDeletionRequests(db, {
+      now,
+      after,
+      limit: Math.min(ACCOUNT_DELETION_JOB_PAGE_SIZE, MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN - examined),
+    });
+    for (const request of page) {
+      if (result.deleted.length >= MAX_ACCOUNT_DELETIONS_PER_RUN) break walk;
+      examined += 1;
+      // The cursor moves past every examined request, whatever its outcome.
+      after = { scheduled_for: request.scheduled_for, request_id: request.request_id };
+      await processOne(db, request, now, result);
     }
+    if (page.length < ACCOUNT_DELETION_JOB_PAGE_SIZE) break;
   }
 
   result.notifications = await retryAccountDeletionNotifications({ db, redis, now, environment });

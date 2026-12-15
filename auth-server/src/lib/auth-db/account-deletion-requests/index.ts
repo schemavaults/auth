@@ -24,4 +24,5 @@ export type { AccountDeletionRequestAwaitingNotification } from "./account-delet
 
 // The scheduled job
 export { listDueAccountDeletionRequests } from "./list-due-account-deletion-requests";
+export type { DueAccountDeletionCursor } from "./list-due-account-deletion-requests";
 export { lockDueAccountDeletionRequest } from "./lock-due-account-deletion-request";

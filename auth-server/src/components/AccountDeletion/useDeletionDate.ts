@@ -1,0 +1,46 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { getAccountDeletionDaysRemaining } from "@/lib/account-deletion/policy";
+
+export interface DeletionDate {
+  /** ISO 8601, for `<time dateTime>`. */
+  iso: string;
+  /** In the viewer's locale and time zone; null until hydrated. */
+  label: string | null;
+  /** Whole days left (rounded up); null until hydrated. */
+  days_remaining: number | null;
+}
+
+function subscribe(): () => void {
+  return (): void => {};
+}
+
+/**
+ * The deletion date in the viewer's locale, and the days left. Both depend
+ * on the browser (locale, time zone, clock), so they are null during the
+ * server render and hydration, and filled in right after: rendering them on
+ * the server would not match what the browser renders.
+ */
+export function useDeletionDate(scheduled_for: number): DeletionDate {
+  const hydrated: boolean = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  const iso: string = new Date(scheduled_for).toISOString();
+  if (!hydrated) {
+    return { iso, label: null, days_remaining: null };
+  }
+  return {
+    iso,
+    label: new Date(scheduled_for).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" }),
+    days_remaining: getAccountDeletionDaysRemaining(scheduled_for, Date.now()),
+  };
+}
+
+export function formatDays(days: number): string {
+  return `${days} day${days === 1 ? "" : "s"}`;
+}
+
+export default useDeletionDate;

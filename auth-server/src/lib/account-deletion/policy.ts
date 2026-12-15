@@ -11,8 +11,20 @@ export const DEFAULT_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 14;
 export const MIN_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 1;
 export const MAX_ACCOUNT_DELETION_GRACE_PERIOD_DAYS = 90;
 
-/** Due requests the scheduled job handles per run; the rest wait for the next day's run. */
+/**
+ * Accounts the scheduled job deletes per run; further due accounts wait for
+ * the next day's run. Bounds the work done, not the requests looked at:
+ * skipped (disabled or blocked) and failed requests do not count.
+ */
 export const MAX_ACCOUNT_DELETIONS_PER_RUN = 100;
+/**
+ * Due requests the scheduled job examines per run, whatever their outcome
+ * (deleted, skipped, failed, cancelled meanwhile), so a run stays bounded on
+ * serverless hosts even when many requests stay pending.
+ */
+export const MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN = 1000;
+/** Due requests read per page while the job walks them. */
+export const ACCOUNT_DELETION_JOB_PAGE_SIZE = 50;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

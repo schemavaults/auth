@@ -1,5 +1,8 @@
 import { z } from "@schemavaults/openapi-operations";
-import { MAX_ACCOUNT_DELETIONS_PER_RUN } from "@/lib/account-deletion/policy";
+import {
+  MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN,
+  MAX_ACCOUNT_DELETIONS_PER_RUN,
+} from "@/lib/account-deletion/policy";
 import { accountDeletionSkipReasons } from "@/lib/account-deletion/types";
 
 /**
@@ -109,7 +112,9 @@ export const ProcessDueAccountDeletionsResult = z
             reason: AccountDeletionSkipReason,
           }),
         )
-        .openapi({ description: "Due requests left pending: the account is disabled or blocked" }),
+        .openapi({
+          description: `Due requests this run left pending: the account is disabled or blocked (only those among the at most ${MAX_ACCOUNT_DELETION_REQUESTS_EXAMINED_PER_RUN} requests a run examines)`,
+        }),
       failed: z.number().int().openapi({ description: "Due requests whose deletion failed (recorded to the errors table)" }),
       notifications_sent: z.number().int(),
       notifications_failed: z.number().int(),
