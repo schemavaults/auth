@@ -35,7 +35,8 @@ export interface AccountDeletionCardProps {
  * The `/account/deletion` page: what deleting the account deletes, and
  * either the form that schedules the deletion (password + destructive
  * submit), what stops it, the administrator's "turned off" note, or the
- * pending deletion with "Keep my account".
+ * pending deletion with "Keep my account" (and what stops the scheduled job
+ * from deleting the account, if anything does).
  */
 export function AccountDeletionCard({ className, preloaded }: AccountDeletionCardProps): ReactElement {
   const friendlyName: string = useAuthServerFriendlyName();
@@ -95,12 +96,15 @@ export function AccountDeletionCard({ className, preloaded }: AccountDeletionCar
     );
   } else if (status.request) {
     content = (
-      <AccountDeletionPendingPanel
-        request={status.request}
-        headingRef={pendingHeadingRef}
-        onCancelled={handleCancelled}
-        onStale={() => mutate()}
-      />
+      <>
+        <AccountDeletionBlockers blockers={status.blockers} pending />
+        <AccountDeletionPendingPanel
+          request={status.request}
+          headingRef={pendingHeadingRef}
+          onCancelled={handleCancelled}
+          onStale={() => mutate()}
+        />
+      </>
     );
   } else {
     content = (

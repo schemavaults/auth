@@ -7,11 +7,11 @@ import { Ban } from "lucide-react";
 import type { AccountDeletionBlocker } from "@/lib/account-deletion/types";
 
 function BlockerLine({ blocker }: { blocker: AccountDeletionBlocker }): ReactElement {
-  if (blocker.code === "last_administrator") {
+  if (blocker.code === "administrator") {
     return (
       <li>
-        You are the only platform administrator. Another person must be made an administrator
-        before your account can be deleted, so that someone can still manage this deployment.
+        You are a platform administrator. Administrators cannot delete their own account: ask
+        another administrator to delete it for you.
       </li>
     );
   }
@@ -38,17 +38,36 @@ function BlockerLine({ blocker }: { blocker: AccountDeletionBlocker }): ReactEle
 
 export interface AccountDeletionBlockersProps {
   blockers: readonly AccountDeletionBlocker[];
+  /**
+   * The deletion is already scheduled: the scheduled job skips the account
+   * (the request stays pending) while a blocker applies.
+   */
+  pending?: boolean;
 }
 
-/** Why the account cannot be deleted yet, and the way out of each. */
-export function AccountDeletionBlockers({ blockers }: AccountDeletionBlockersProps): ReactElement | null {
+function blockersTitle(blockers: readonly AccountDeletionBlocker[], pending: boolean): string {
+  if (pending) {
+    return "Your account will not be deleted while this applies";
+  }
+  // Nothing in the product removes the administrator flag: no "yet".
+  if (blockers.some((blocker) => blocker.code === "administrator")) {
+    return "You cannot delete this account yourself";
+  }
+  return "Your account cannot be deleted yet";
+}
+
+/** Why the account cannot be deleted, and the way out of each. */
+export function AccountDeletionBlockers({
+  blockers,
+  pending = false,
+}: AccountDeletionBlockersProps): ReactElement | null {
   if (blockers.length === 0) {
     return null;
   }
   return (
     <Alert variant="warning" role="status" data-testid="account-deletion-blockers">
       <Ban className="h-4 w-4" aria-hidden="true" />
-      <AlertTitle>Your account cannot be deleted yet</AlertTitle>
+      <AlertTitle>{blockersTitle(blockers, pending)}</AlertTitle>
       <AlertDescription>
         <ul className="list-disc pl-5 flex flex-col gap-2">
           {blockers.map((blocker) => (

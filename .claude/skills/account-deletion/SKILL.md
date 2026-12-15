@@ -1,6 +1,6 @@
 ---
 name: account-deletion
-description: Self-service scheduled account deletion with a cancellation grace period — the `ACCOUNT_DELETION_REQUESTS` table (migration 00062, which also adds `account_deletion_scheduled` to `USER_EMAIL_LOG`), `auth-server/src/lib/account-deletion/` and `src/lib/auth-db/account-deletion-requests/`, the `allow_account_self_deletion` and `account_deletion_grace_period_days` server settings (`src/lib/config/account-deletion-settings.ts`), the blockers (`last_administrator`, `sole_owner_of_organizations`), `GET`/`POST`/`DELETE /api/me/account-deletion`, the public `POST /api/auth/account-deletion/cancel`, the daily job `/api/admin/account-deletions/process-due`, the mail server's `account-deletion-scheduled` e-mail and its single-use cancellation token, the `ACCOUNT_DELETION_*` rate limits, the `user.account_deletion_scheduled` / `user.account_deletion_cancelled` audit events, the `/account/deletion` and `/auth/cancel-account-deletion` pages (`src/components/AccountDeletion/`, the dashboard banner), the test-only endpoints and the `account/AccountDeletion*.cy.ts` specs. Use when touching any of these, when changing what `deleteUser()` deletes, or when adding something that should stop an account from being deleted.
+description: Self-service scheduled account deletion with a cancellation grace period — the `ACCOUNT_DELETION_REQUESTS` table (migration 00062, which also adds `account_deletion_scheduled` to `USER_EMAIL_LOG`), `auth-server/src/lib/account-deletion/` and `src/lib/auth-db/account-deletion-requests/`, the `allow_account_self_deletion` and `account_deletion_grace_period_days` server settings (`src/lib/config/account-deletion-settings.ts`), the blockers (`administrator`, `sole_owner_of_organizations`), `GET`/`POST`/`DELETE /api/me/account-deletion`, the public `POST /api/auth/account-deletion/cancel`, the daily job `/api/admin/account-deletions/process-due`, the mail server's `account-deletion-scheduled` e-mail and its single-use cancellation token, the `ACCOUNT_DELETION_*` rate limits, the `user.account_deletion_scheduled` / `user.account_deletion_cancelled` audit events, the `/account/deletion` and `/auth/cancel-account-deletion` pages (`src/components/AccountDeletion/`, the dashboard banner), the test-only endpoints and the `account/AccountDeletion*.cy.ts` specs. Use when touching any of these, when changing what `deleteUser()` deletes, or when adding something that should stop an account from being deleted.
 ---
 
 # Self-service account deletion
@@ -52,12 +52,15 @@ The bounds and the default are also constants in `src/lib/account-deletion/polic
 
 ## Blockers (`blockers.ts`) and impact (`impact.ts`)
 
-Both are built from `listAccountOrganizationMemberships()`
-(`organization-memberships.ts`: real `organization_membership_roles` rows, never the
-hardcoded system organizations).
+The organization blocker and the impact are built from
+`listAccountOrganizationMemberships()` (`organization-memberships.ts`: real
+`organization_membership_roles` rows, never the hardcoded system organizations).
 
-- `last_administrator`: the account is a platform admin and no other admin exists
-  that is enabled (`disabled` false or NULL) and not a service account.
+- `administrator` (always first): the account is a platform administrator
+  (`users.admin`). Administrators cannot delete their own account, whatever other
+  administrators exist. The product has no way to remove the flag, so another
+  administrator deletes an administrator's account through the admin API
+  (`DELETE /api/admin/users/{uid}`) or the console.
 - `sole_owner_of_organizations` (with the organizations): the account holds
   `owner` in an organization that has other members but no other owner.
   Organizations where the account is the **only member** are not a blocker: they
@@ -65,7 +68,9 @@ hardcoded system organizations).
 
 Blockers are evaluated when scheduling (409), by `GET` (the status's `blockers`)
 and again by the job inside its transaction; a blocked due request is skipped and
-stays pending, so resolving the blocker lets the next run delete the account.
+stays pending, so resolving the blocker lets the next run delete the account. A
+user promoted to administrator during the grace period is therefore skipped with
+`administrator`, and their request stays pending.
 
 `getAccountDeletionImpact()`: `organizations_deleted` (sole-member organizations,
 with names), `organization_memberships_removed` (organizations that survive),
@@ -202,7 +207,7 @@ anyway).
 
 Response `data`: `deleted_accounts` (`uid`, `request_id`, `scheduled_for`,
 `deleted_organizations`), `skipped_accounts` (same plus `reason`: `account_disabled`
-| `last_administrator` | `sole_owner_of_organizations`), `failed`,
+| `administrator` | `sole_owner_of_organizations`), `failed`,
 `notifications_sent`, `notifications_failed`.
 
 ## Rate limits (`rate-limit-configs.ts`)
@@ -245,12 +250,18 @@ banner and `withdrawAccountDeletionWithToken`):
   to `/orgs/<id>`). Then, if the setting allows it, `AccountDeletionBlockers` (each
   blocker with its way out, organizations linked) and `ScheduleAccountDeletionForm`;
   otherwise the "turned off by the administrator" notice. With a request it shows
-  `AccountDeletionPendingPanel`. Focus moves to the panel heading after scheduling and
+  `AccountDeletionPendingPanel`, below `AccountDeletionBlockers` in its `pending` form
+  when something blocks the request (the job will skip it). Focus moves to the panel heading after scheduling and
   to the password input after cancelling; cancelling also shows a toast.
 - `ScheduleAccountDeletionForm`: password input and a destructive "Delete my
   account" submit, disabled while blocked or empty; no extra confirmation dialog.
   `account_deletion_already_scheduled` / `_blocked` / `_disabled` answers reload the
   status.
+- `AccountDeletionBlockers` (`data-testid="account-deletion-blockers"`): each blocker
+  with its way out. Its title is "Your account cannot be deleted yet", "You cannot
+  delete this account yourself" when `administrator` is among them (nothing in the
+  product removes the flag), and "Your account will not be deleted while this
+  applies" above a pending request.
 - `AccountDeletionPendingPanel`: the deletion date "on or shortly after" (the job runs
   daily) and the days left, whether the e-mail went out, and "Keep my account"
   (DELETE; a 404 reloads the status). `AccountDeletionError` is the inline error of
@@ -308,9 +319,11 @@ the public page `confirm-cancel-account-deletion-button`,
     so this is the only way to a token.
 - E2E (`account` suite): `AccountDeletionApi.cy.ts` (sessions required, wrong
   password, schedule / 409 / cancel / 404 with audit events, token cancel once,
-  both blockers, the job deleting the account and its sole-member organization, only
-  administrators running it) and `AccountDeletionPage.cy.ts` (the page, the banner,
-  the public cancel page with a valid and an invalid token). The new routes are also
+  both blockers (the superuser and a promoted user are refused, then deleted by the
+  superuser), the job deleting the account and its sole-member organization, the job
+  skipping a user promoted during the grace period, only administrators running it)
+  and `AccountDeletionPage.cy.ts` (the page, the banner, the public cancel page with
+  a valid and an invalid token, an administrator's blocked form). The new routes are also
   in `misc/UnauthenticatedApiRequests.cy.ts`, `admin/RegularUserAdminApiForbidden.cy.ts`,
   `misc/PageTitles.cy.ts` and `api_contract/AuthServerOpenApiDocument.cy.ts`. The job
   processes every due request in the database: specs only assert about the accounts

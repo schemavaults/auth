@@ -49,12 +49,15 @@ export interface AccountDeletionOrganizationRef {
 }
 
 /** Why an account cannot be deleted (yet). */
-export const accountDeletionBlockerCodes = ["last_administrator", "sole_owner_of_organizations"] as const;
+export const accountDeletionBlockerCodes = ["administrator", "sole_owner_of_organizations"] as const;
 export type AccountDeletionBlockerCode = (typeof accountDeletionBlockerCodes)[number];
 
 export type AccountDeletionBlocker =
-  /** The account is the only enabled platform administrator (service accounts do not count). */
-  | { code: "last_administrator" }
+  /**
+   * The account is a platform administrator. Administrators cannot delete
+   * their own account; another administrator can delete it.
+   */
+  | { code: "administrator" }
   /** The account is the only owner of organizations that have other members. */
   | { code: "sole_owner_of_organizations"; organizations: AccountDeletionOrganizationRef[] };
 

@@ -36,12 +36,12 @@ export const AccountDeletionRequestView = z
 
 export const AccountDeletionBlocker = z
   .discriminatedUnion("code", [
-    z.object({ code: z.literal("last_administrator") }),
+    z.object({ code: z.literal("administrator") }),
     z.object({ code: z.literal("sole_owner_of_organizations"), organizations: z.array(OrganizationRef) }),
   ])
   .openapi("AccountDeletionBlocker", {
     description:
-      "What stops the deletion: `last_administrator` (the account is the only enabled platform administrator), `sole_owner_of_organizations` (the only owner of organizations that have other members: transfer ownership or remove the members first).",
+      "What stops the deletion: `administrator` (the account is a platform administrator: administrators cannot delete their own account, another administrator can delete it), `sole_owner_of_organizations` (the only owner of organizations that have other members: transfer ownership or remove the members first).",
   });
 
 export const AccountDeletionImpact = z

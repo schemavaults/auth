@@ -60,9 +60,25 @@ describe("buildAccountDeletionDeletedItems", () => {
       { label: "Organization memberships", detail: "2 organizations" },
       {
         label: "Organizations you are the only member of",
-        detail: "1 organization, with their applications and API servers",
+        detail: "1 organization, with its applications and API servers",
       },
       { label: "Applications and API servers you own", detail: "1 application and 0 API servers" },
+    ]);
+  });
+
+  test("says their applications for several deleted organizations", () => {
+    const items = buildAccountDeletionDeletedItems({
+      ...NO_IMPACT,
+      organizations_deleted: [
+        { organization_id: "solo-org", organization_name: "Solo" },
+        { organization_id: "side-org", organization_name: "Side" },
+      ],
+    });
+    expect(items.slice(2)).toEqual([
+      {
+        label: "Organizations you are the only member of",
+        detail: "2 organizations, with their applications and API servers",
+      },
     ]);
   });
 });

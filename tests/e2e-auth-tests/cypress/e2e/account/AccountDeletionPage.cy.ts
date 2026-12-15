@@ -5,7 +5,9 @@
 //     "Keep my account" cancels it and both go away,
 //   - /auth/cancel-account-deletion?token=… (public, the e-mailed link):
 //     opening it changes nothing until its button is pressed, which cancels
-//     the deletion; an invalid token shows an error.
+//     the deletion; an invalid token shows an error,
+//   - an administrator sees that administrators cannot delete their own
+//     account, with the submit disabled.
 // No mail server is configured in the E2E environment, so the token comes
 // from the test-only `GET /api/test/account-deletion-cancel-token/{email}`.
 
@@ -155,6 +157,23 @@ describe("Account deletion page", () => {
         cy.logout_via_request();
       });
     });
+  });
+
+  it("tells an administrator that they cannot delete their own account", () => {
+    cy.create_and_login_as_superuser_via_request().then((ok: boolean) => {
+      expect(ok, "superuser login").to.be.true;
+    });
+    cy.visit("/account/deletion");
+    cy.wait_for_page_hydration();
+    cy.get('[data-testid="account-deletion-card"]').should("be.visible");
+    cy.get('[data-testid="account-deletion-blockers"]')
+      .scrollIntoView()
+      .should("be.visible")
+      .and("contain.text", "Administrators cannot delete their own account");
+    cy.get('[data-testid="account-deletion-password-input"]').should("exist");
+    cy.get('[data-testid="schedule-account-deletion-button"]').should("be.disabled");
+    cy.get('[data-testid="account-deletion-pending-panel"]').should("not.exist");
+    cy.logout_via_request();
   });
 
   it("shows an error for an invalid link", () => {

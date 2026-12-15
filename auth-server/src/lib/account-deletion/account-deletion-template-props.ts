@@ -82,7 +82,7 @@ export function buildAccountDeletionDeletedItems(impact: AccountDeletionImpact):
   if (impact.organizations_deleted.length > 0) {
     items.push({
       label: "Organizations you are the only member of",
-      detail: `${plural(impact.organizations_deleted.length, "organization")}, with their applications and API servers`,
+      detail: `${plural(impact.organizations_deleted.length, "organization")}, with ${impact.organizations_deleted.length === 1 ? "its" : "their"} applications and API servers`,
     });
   }
   if (impact.owned_apps_deleted > 0 || impact.owned_api_servers_deleted > 0) {

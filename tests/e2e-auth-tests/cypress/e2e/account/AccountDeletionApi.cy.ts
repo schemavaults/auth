@@ -14,11 +14,14 @@
 //   - cancelling with the e-mailed token, signed out: the token works once,
 //     and a rotated or unknown token answers the same 404,
 //   - the blockers: the sole owner of an organization with another member,
-//     and the last platform administrator, cannot schedule (409
-//     `account_deletion_blocked`),
+//     and every platform administrator (the superuser and a promoted user),
+//     cannot schedule (409 `account_deletion_blocked`); another administrator
+//     deletes an administrator's account through the admin API,
 //   - the job: a request that is not due survives a run; once its grace
 //     period ended an administrator's run deletes the account and the
-//     organization it was the only member of; regular users cannot run it.
+//     organization it was the only member of; a user promoted to
+//     administrator during the grace period is skipped (`administrator`) and
+//     the request stays pending; regular users cannot run it.
 // No mail server is configured in the E2E environment: the scheduling e-mail
 // is never delivered, so the cancellation token comes from the test-only
 // `GET /api/test/account-deletion-cancel-token/{email}` (which rotates it).
@@ -53,7 +56,7 @@ interface AccountDeletionRequestView {
 }
 
 type AccountDeletionBlocker =
-  | { code: "last_administrator" }
+  | { code: "administrator" }
   | { code: "sole_owner_of_organizations"; organizations: OrganizationRef[] };
 
 interface AccountDeletionStatus {
@@ -87,7 +90,7 @@ interface ProcessDueResult {
     uid: string;
     request_id: string;
     scheduled_for: number;
-    reason: "account_disabled" | "last_administrator" | "sole_owner_of_organizations";
+    reason: "account_disabled" | "administrator" | "sole_owner_of_organizations";
   }>;
   failed: number;
   notifications_sent: number;
@@ -140,6 +143,16 @@ function loginAsSuperuser(): void {
   cy.create_and_login_as_superuser_via_request().then((ok: boolean) => {
     if (!ok) throw new Error("Failed to login as superuser");
   });
+}
+
+/** Has the (signed-in) superuser make the user a platform administrator. */
+function promoteToAdministrator(uid: string): void {
+  cy.request({ method: "POST", url: `/api/admin/promote/${uid}` }).its("status").should("eq", 200);
+}
+
+/** Has the (signed-in) superuser delete the user: another administrator can delete an administrator. */
+function deleteUserAsAdministrator(uid: string): void {
+  cy.request({ method: "DELETE", url: `/api/admin/users/${uid}` }).its("status").should("eq", 200);
 }
 
 function randomOrganizationId(): string {
@@ -402,18 +415,88 @@ describe("Account deletion API", () => {
     });
   });
 
-  it("refuses the last platform administrator", () => {
+  it("refuses platform administrators", () => {
     loginAsSuperuser();
     getStatus().then((status) => {
-      expect(status.blockers.map((b) => b.code)).to.include("last_administrator");
+      expect(status.blockers.map((b) => b.code)).to.include("administrator");
     });
     scheduleDeletion(Cypress.env("PRIVATE_SUPERUSER_PASSWORD") as string).then((response) => {
       expect(response.status).to.eq(409);
       expect(response.body.error).to.eq("account_deletion_blocked");
-      expect((response.body.data?.blockers ?? []).map((b) => b.code)).to.include("last_administrator");
+      expect((response.body.data?.blockers ?? []).map((b) => b.code)).to.include("administrator");
     });
     getStatus().its("request").should("eq", null);
     cy.logout_via_request();
+  });
+
+  it("refuses an administrator even while other administrators exist", () => {
+    registerAndStaySignedIn().then((user) => {
+      cy.logout_via_request();
+      loginAsSuperuser();
+      promoteToAdministrator(user.uid);
+      cy.logout_via_request();
+
+      loginAs(user);
+      getStatus().then((status) => {
+        expect(status.blockers).to.deep.eq([{ code: "administrator" }]);
+      });
+      scheduleDeletion(user.password).then((response) => {
+        expect(response.status).to.eq(409);
+        expect(response.body.success).to.eq(false);
+        expect(response.body.error).to.eq("account_deletion_blocked");
+        expect(response.body.data?.blockers).to.deep.eq([{ code: "administrator" }]);
+      });
+      getStatus().its("request").should("eq", null);
+      cy.logout_via_request();
+
+      loginAsSuperuser();
+      deleteUserAsAdministrator(user.uid);
+      cy.logout_via_request();
+    });
+  });
+
+  it("skips a user promoted to administrator during the grace period", () => {
+    registerAndStaySignedIn().then((user) => {
+      scheduleDeletion(user.password).then((response) => {
+        expect(response.status).to.eq(200);
+        const request_id: string = response.body.data!.request!.request_id;
+        cy.logout_via_request();
+
+        loginAsSuperuser();
+        promoteToAdministrator(user.uid);
+        cy.logout_via_request();
+
+        cy.request({
+          method: "POST",
+          url: "/api/test/seed/expire-account-deletion-grace-period",
+          body: { email: user.email },
+        })
+          .its("status")
+          .should("eq", 200);
+
+        loginAsSuperuser();
+        runJobAsAdmin().then((result) => {
+          expect(result.deleted_accounts.map((a) => a.uid)).to.not.include(user.uid);
+          const skipped = result.skipped_accounts.find((a) => a.uid === user.uid);
+          expect(skipped, "skipped account").to.not.eq(undefined);
+          expect(skipped!.reason).to.eq("administrator");
+          expect(skipped!.request_id).to.eq(request_id);
+        });
+        cy.logout_via_request();
+
+        // The account is kept and the request stays pending, blocked.
+        loginAs(user);
+        getStatus().then((status) => {
+          expect(status.request?.request_id).to.eq(request_id);
+          expect(status.blockers.map((b) => b.code)).to.include("administrator");
+        });
+        cy.logout_via_request();
+
+        loginAsSuperuser();
+        deleteUserAsAdministrator(user.uid);
+        cy.logout_via_request();
+      });
+    });
   });
 
   it("deletes the account and its sole-member organization once the grace period ended", () => {
