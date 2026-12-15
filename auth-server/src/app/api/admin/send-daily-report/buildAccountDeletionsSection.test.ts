@@ -78,8 +78,8 @@ describe("buildAccountDeletionsSection", () => {
     expect(html).toContain(`>${uid(2)}</div>`);
     expect(html).toContain("2026-10-04 10:00:00 UTC");
     expect(html).toContain("2026-10-18 10:00:00 UTC");
-    expect(html).toContain(`color:#111827;">Yes</td>`);
-    expect(html).toContain(`color:${ALERT_COLOR};font-weight:600;">No</td>`);
+    expect(html).toContain(`color:#111827;font-size:13px;">Yes</td>`);
+    expect(html).toContain(`color:${ALERT_COLOR};font-weight:600;font-size:13px;">No</td>`);
     expect(html).toContain("On schedule");
     expect(html).toContain("Check the mail server: these users have no cancellation link");
     expect(html).not.toContain("Past their deletion date</h3>");

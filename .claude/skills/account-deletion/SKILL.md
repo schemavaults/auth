@@ -189,8 +189,9 @@ the CSRF rules in CLAUDE.md).
 2. Per request, one transaction: lock the row (`lockDueAccountDeletionRequest()`,
    `SELECT … FOR UPDATE`) and re-check it still exists and is still due (a
    cancellation that committed first wins; a later one waits for the lock and finds
-   the row gone with the account) → account disabled → skip `account_disabled` →
-   blockers → skip with the first blocker's code → `deleteUser(trx, uid)`. A thrown
+   the row gone with the account) → `getAccountDeletionSkipReason()` (`skip-reason.ts`:
+   account disabled → `account_disabled`, else the first blocker's code) → skip with
+   it → `deleteUser(trx, uid)`. A thrown
    error is captured (`captureServerException`), counted in `failed`, and never
    stops the run; the request stays pending.
 3. Retries the e-mail (`retry-account-deletion-notifications.ts`) for pending, not
@@ -209,6 +210,33 @@ Response `data`: `deleted_accounts` (`uid`, `request_id`, `scheduled_for`,
 `deleted_organizations`), `skipped_accounts` (same plus `reason`: `account_disabled`
 | `administrator` | `sole_owner_of_organizations`), `failed`,
 `notifications_sent`, `notifications_failed`.
+
+## The daily admin report
+
+`/api/admin/send-daily-report` has a "Scheduled account deletions (N)" section right
+after "New sign-ups" (`buildAccountDeletionsSection.ts` in the route folder, with
+`buildAccountDeletionsSection.test.ts`; the markup helpers it shares with
+`buildReportHtml.ts` are in `reportHtmlHelpers.ts`), left out while nothing is
+pending. The data comes from `loadAccountDeletionDailyReport()`
+(`load-account-deletion-daily-report.ts`), built on two queries of
+`src/lib/auth-db/account-deletion-requests/`: `countPendingAccountDeletionRequests()`
+(pending, overdue, requested during the window and still pending, not yet due and
+not e-mailed, in one query) and `listPendingAccountDeletionRequests({ due:
+"upcoming" | "overdue" })` (joined to `users`, `scheduled_for, request_id` order).
+
+- Stat tiles for those four counts, a "Past their deletion date" table (only when
+  something is overdue) and an "Upcoming deletions" table, each listing at most
+  `DAILY_REPORT_ACCOUNT_DELETIONS_LIST_LIMIT` (25) requests with a "+N more not
+  listed" note.
+- Each listed request carries its `hold`: `getAccountDeletionSkipReason()`, the
+  job's own rule, so the report says what the job does (an overdue request with a
+  hold stays pending until someone acts; an upcoming one "will be held").
+- The heading turns red when a listed overdue request is held or an e-mail was not
+  accepted (those users have no cancellation link).
+- It is a snapshot: cancelled requests and deleted accounts leave no row, so the
+  report counts neither (the audit log is not queried: `AUDIT_EVENTS` has no index
+  for it).
+- The JSON answer carries `account_deletions_pending_count`.
 
 ## Rate limits (`rate-limit-configs.ts`)
 
@@ -310,7 +338,8 @@ the public page `confirm-cancel-account-deletion-button`,
 
 - Unit: `policy.test.ts`, `account-deletion-template-props.test.ts`,
   `scheduled-job-routes.test.ts`, `routes.test.ts`, `page-titles.test.ts`,
-  `crawler-policy.test.ts`, `describe-audit-event.test.ts`.
+  `crawler-policy.test.ts`, `describe-audit-event.test.ts`, and for the daily report
+  `buildAccountDeletionsSection.test.ts` and `buildReportHtml.test.ts`.
 - Test-only endpoints (`test` environment only, 404 elsewhere; catalogue
   `operations/test-environment.ts`):
   - `POST /api/test/seed/expire-account-deletion-grace-period` `{ email }`: sets the
@@ -348,8 +377,9 @@ the public page `confirm-cancel-account-deletion-button`,
 
 ## Not built
 
-- No administrator view or handling of other users' pending deletions, and no section
-  in the daily report.
+- No administrator page or handling of other users' pending deletions (the daily
+  report only lists them, see above), and no count of cancelled requests or of the
+  accounts the job deleted.
 - No "account deleted" or "deletion cancelled" e-mail.
 - No data export.
 - No SDK or package support.

@@ -74,7 +74,7 @@ export function buildAccountDeletionsSection(
   const mutedCell = (value: string): string => cell(escapeHtml(value), `color:${MUTED_COLOR};font-size:13px;`);
   const statusCell = (hold: AccountDeletionSkipReason | null, prefix: string, onSchedule: string): string =>
     hold === null
-      ? mutedCell(onSchedule)
+      ? cell(escapeHtml(onSchedule), `color:${MUTED_COLOR};font-size:13px;white-space:nowrap;`)
       : cell(
           `<strong>${escapeHtml(`${prefix}: ${HOLD_LABELS[hold].reason}`)}</strong><div style="margin-top:2px;font-size:12px;">${escapeHtml(HOLD_LABELS[hold].action)}</div>`,
           `color:${ALERT_COLOR};font-size:13px;`,
@@ -124,7 +124,7 @@ ${report.upcoming
   ${accountCell(entry)}
   ${mutedCell(formatTimestamp(entry.requested_at))}
   ${mutedCell(formatTimestamp(entry.scheduled_for))}
-  ${entry.notified ? cell("Yes", `color:${TEXT_COLOR};`) : cell("No", `color:${ALERT_COLOR};font-weight:600;`)}
+  ${entry.notified ? cell("Yes", `color:${TEXT_COLOR};font-size:13px;`) : cell("No", `color:${ALERT_COLOR};font-weight:600;font-size:13px;`)}
   ${statusCell(entry.hold, "Will be held", "On schedule")}
 </tr>`,
   )
