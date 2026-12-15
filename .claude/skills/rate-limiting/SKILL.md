@@ -24,7 +24,9 @@ number**. Import everything from `@/lib/rate-limit`.
   of N allows exactly N failures, and while spent the right credential is
   refused too (otherwise the response leaks it). Use them for anything that
   verifies a guessable secret. `clearRateLimitCounter` ends a window early (a
-  completed password reset clears the account's login lockouts).
+  completed password reset clears the account's login lockouts). The login
+  lockouts also count the wrong passwords of `DELETE /api/me` (self-service
+  account deletion re-checks the password), so it gives no extra guesses.
 
 ## Keys: count the subject the handler acts on
 
@@ -127,7 +129,8 @@ and anyone can create an organization and own it. Four configs
   `run-e2e-tests.yml`): `RateLimiting.cy.ts` (endpoint budgets, spellings of one
   address), `MfaProofLockout.cy.ts` and `InvitationEmails.cy.ts` (the invitation
   budgets; it switches users with a raw `POST /api/auth/login` so the counters
-  survive). `cy.reset_rate_limit()` (test-only `POST
+  survive), `AccountDeletionPasswordLockout.cy.ts` (wrong passwords at `DELETE
+  /api/me` spend the login lockout). `cy.reset_rate_limit()` (test-only `POST
   /api/test/reset-rate-limit`) deletes every `rl:*` key, and `cy.login()`,
   `cy.register()` and their `_via_request` variants call it: a spec asserting a
   lockout must not call them between the failures and the assertion. All E2E

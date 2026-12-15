@@ -1,11 +1,7 @@
 import "server-only";
-import { deleteCookie } from "cookies-next/server";
 import { type NextRequest, NextResponse } from "next/server";
-import getHostname from "@/lib/hostname";
-import {
-  RefreshTokenCookieName,
-  RefreshTokenExpiryCookieName,
-} from "@schemavaults/auth-server-sdk/RefreshTokenCookieNames";
+import clearRefreshTokenCookies from "@/lib/clearRefreshTokenCookies";
+import { RefreshTokenCookieName } from "@schemavaults/auth-server-sdk/RefreshTokenCookieNames";
 import shouldEnableDebug from "@/lib/should-enable-debug";
 import {
   type AppId,
@@ -93,7 +89,6 @@ export async function handleLogout(req: NextRequest, client_app_id: AppId): Prom
   );
 
   const refresh_token_cookie_name: string = RefreshTokenCookieName(client_app_id);
-  const refresh_token_expiry_cookie_name: string = RefreshTokenExpiryCookieName(client_app_id);
 
   // Revoke THIS session server-side before clearing cookies:
   //  1. the presented refresh token's jti, so it can never be redeemed (or
@@ -166,28 +161,12 @@ export async function handleLogout(req: NextRequest, client_app_id: AppId): Prom
   }
 
   try {
-    const domain: string = getHostname(req);
-    if (debug) {
-      console.log(
-        `[/api/auth/logout/${client_app_id}] Deleting cookie with ID '${refresh_token_cookie_name}' from domain '${domain}'`,
-      );
-    }
-    await deleteCookie(refresh_token_cookie_name satisfies string, {
-      httpOnly: true,
+    await clearRefreshTokenCookies({
       req,
       res: logout_success_response,
-      domain,
-    });
-    if (debug) {
-      console.log(
-        `[/api/auth/logout/${client_app_id}] Deleting cookie with ID '${refresh_token_expiry_cookie_name}' from domain '${domain}'`,
-      );
-    }
-    await deleteCookie(refresh_token_expiry_cookie_name satisfies string, {
-      httpOnly: false,
-      req,
-      res: logout_success_response,
-      domain,
+      client_app_id,
+      debug,
+      log_prefix: `[/api/auth/logout/${client_app_id}]`,
     });
   } catch (e: unknown) {
     await captureServerException(dbh.db, e, {

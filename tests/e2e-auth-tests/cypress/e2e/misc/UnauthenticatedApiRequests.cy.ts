@@ -273,6 +273,17 @@ describe("Unauthenticated API Requests", () => {
       });
     });
 
+    it("DELETE /api/me returns 401", () => {
+      cy.request({
+        method: "DELETE",
+        url: "/api/me",
+        body: { email_confirmation: "nobody@example.com", password: "not-a-password" },
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
     it("GET /api/me/invitations returns 401", () => {
       cy.request({
         method: "GET",

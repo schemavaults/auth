@@ -30,6 +30,11 @@ import reportServerException from "@/lib/reportServerException";
 import { connection } from "next/server";
 import type { ServerRuntime } from "next";
 import { pageTitleMetadata } from "@/lib/page-metadata";
+import { loadAccountDeletionSnapshot } from "@/lib/account-deletion/load-account-deletion-snapshot";
+import {
+  evaluateAccountDeletion,
+  type AccountDeletionPreview,
+} from "@/lib/account-deletion/policy";
 
 export const generateMetadata = pageTitleMetadata("/account");
 
@@ -99,6 +104,17 @@ async function attemptToPreloadUserProfile(
   });
 }
 
+// What the "Delete account" card shows. Read without locks: it is only a
+// preview, and DELETE /api/me evaluates the same rules again under lock.
+async function attemptToPreloadAccountDeletionPreview(
+  dbh: ServerlessDatabase,
+  userData: UserData,
+): Promise<AccountDeletionPreview> {
+  return evaluateAccountDeletion(
+    await loadAccountDeletionSnapshot(dbh.db, userData.uid),
+  );
+}
+
 async function AuthServerAccountDashboardPageServerComponent(
   { user, dbh, redis, environment }: IProtectedAuthenticatedServerComponentPageProps
 ): Promise<ReactElement> {
@@ -111,8 +127,13 @@ async function AuthServerAccountDashboardPageServerComponent(
     );
   }
 
-  const [appsResult, orgsResult, adminOnlyOrgCreationResult, profileResult] =
-    await withServerTrace({
+  const [
+    appsResult,
+    orgsResult,
+    adminOnlyOrgCreationResult,
+    profileResult,
+    accountDeletionResult,
+  ] = await withServerTrace({
       op_name: "GET /account (preload data)",
       op_category: "subroutine",
       event_id: crypto.randomUUID(),
@@ -122,6 +143,7 @@ async function AuthServerAccountDashboardPageServerComponent(
           attemptToPreloadUserOrganizationMemberships(dbh, user),
           adminOnlyOrganizationCreation(dbh.db, redis.client),
           attemptToPreloadUserProfile(dbh, user),
+          attemptToPreloadAccountDeletionPreview(dbh, user),
         ]),
     });
 
@@ -164,6 +186,23 @@ async function AuthServerAccountDashboardPageServerComponent(
       context: { nonFatal: true },
     });
   }
+  // On preload failure the card explains the rules without a preview.
+  const account_deletion_preview =
+    accountDeletionResult.status === "fulfilled"
+      ? accountDeletionResult.value
+      : undefined;
+  if (accountDeletionResult.status === "rejected") {
+    console.error(
+      "Failed to preload account deletion preview:",
+      accountDeletionResult.reason,
+    );
+    await reportServerException(accountDeletionResult.reason, {
+      op_name: "AccountPage.preloadAccountDeletionPreview",
+      route: "/account",
+      uid: user.uid,
+      context: { nonFatal: true },
+    });
+  }
   if (adminOnlyOrgCreationResult.status === "rejected") {
     console.error(
       "Failed to load server setting for admin_only_organization_creation on account page:",
@@ -192,6 +231,7 @@ async function AuthServerAccountDashboardPageServerComponent(
       preloaded_organization_memberships={preloaded_organization_memberships}
       preloaded_user_profile={preloaded_user_profile}
       can_create_organization={can_create_organization}
+      account_deletion_preview={account_deletion_preview}
     />
   );
 }

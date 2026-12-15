@@ -1,4 +1,5 @@
 import type { AnyOperationDefinition } from "@schemavaults/openapi-operations";
+import { deleteMyAccount } from "@/app/api/me/operation";
 import { listMyAuditLog } from "@/app/api/me/audit-log/operation";
 import { listMyInvitations } from "@/app/api/me/invitations/operation";
 import { listMyOrganizationMfaRequirements } from "@/app/api/me/organization-mfa-requirements/operation";
@@ -21,4 +22,5 @@ export const accountOperations: readonly AnyOperationDefinition[] = [
   listMyConnectedApps,
   revokeMyAppScopeConsent,
   listMyAuditLog,
+  deleteMyAccount,
 ];

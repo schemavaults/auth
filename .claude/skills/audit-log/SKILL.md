@@ -57,6 +57,7 @@ Both are handled by triggers in the migration, so every deletion path is covered
 
 - **Organization deleted:** its rows are detached (`organization_id` moves into `details.organization_id`). Organization ids are chosen by users and can be claimed again; a later organization of the same id must not see its predecessor's log. Detached rows stay in the logs of the users they name.
 - **User deleted:** rows outside any organization's log that name no other remaining account are deleted. Rows that also name someone else, or belong to an organization's log, are kept with the deleted uid set to NULL.
+- Deleting an account records no event, whether an administrator does it (`DELETE /api/admin/users/{uid}`) or the user (`DELETE /api/me`): the user's own rows go with the account, and a row kept in an organization's log would keep the deleted user's e-mail address (`actor_email` / `subject_email` are not cleared by the trigger).
 
 ## Tests
 

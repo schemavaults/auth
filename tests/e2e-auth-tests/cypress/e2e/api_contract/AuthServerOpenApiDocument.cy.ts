@@ -16,7 +16,9 @@ interface OpenApiOperationObject {
     schemes: string[];
     routeGuard: "authenticated" | "admin" | null;
     requiredScopes: string[];
+    delegatedCallers?: "allowed" | "refused";
   };
+  requestBody?: { required?: boolean; content?: Record<string, unknown> };
 }
 
 interface OpenApiDocumentLike {
@@ -62,6 +64,7 @@ describe("GET /api/openapi.json (auth server)", () => {
         "/api/oidc/jwks",
         "/api/user/profile",
         "/api/user/mfa/status",
+        "/api/me",
         "/api/me/organizations",
         "/api/me/invitations",
         "/api/me/connected-apps",
@@ -139,6 +142,17 @@ describe("GET /api/openapi.json (auth server)", () => {
       const members = doc.paths["/api/organizations/{organization_id}/members"];
       expect(members?.post?.["x-schemavaults-auth"]?.routeGuard).to.eq("admin");
       expect(members?.get?.["x-schemavaults-auth"]?.routeGuard).to.eq("authenticated");
+
+      // Deleting your own account takes a session, never a delegated
+      // token, and a JSON body (password and typed email confirmation).
+      const deleteMyAccount = doc.paths["/api/me"]?.delete;
+      expect(deleteMyAccount?.security?.map((entry) => Object.keys(entry)[0])).to.deep.eq(SESSION_SCHEMES);
+      expect(deleteMyAccount?.["x-schemavaults-auth"]).to.deep.include({
+        public: false,
+        routeGuard: "authenticated",
+        delegatedCallers: "refused",
+      });
+      expect(Object.keys(deleteMyAccount?.requestBody?.content ?? {})).to.deep.eq(["application/json"]);
 
       // Public operations carry no security requirement.
       for (const [path, method] of [

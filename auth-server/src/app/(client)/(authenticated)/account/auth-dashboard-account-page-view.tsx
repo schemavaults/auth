@@ -30,6 +30,8 @@ import { ScrollText, ShieldCheck, Unplug } from "lucide-react";
 import Link from "next/link";
 import PageContainer from "@/components/PageContainer";
 import { UserProfileCard } from "@/components/UserProfile";
+import { DeleteAccountCard } from "@/components/AccountDeletion";
+import type { AccountDeletionPreview } from "@/lib/account-deletion/policy";
 import uuidSync from "@/lib/uuid/uuidSync";
 
 export interface AuthAccountPageViewProps {
@@ -47,6 +49,12 @@ export interface AuthAccountPageViewProps {
    * user is not an admin). Hides the "Create Organization" button when false.
    */
   can_create_organization?: boolean;
+  /**
+   * What deleting the account would do (organizations deleted with it, or
+   * blocking it), for the "Delete account" card. Absent when it could not
+   * be loaded.
+   */
+  account_deletion_preview?: AccountDeletionPreview;
 }
 
 export default function AccountPageView({
@@ -55,6 +63,7 @@ export default function AccountPageView({
   preloaded_organization_memberships,
   preloaded_user_profile,
   can_create_organization,
+  account_deletion_preview,
 }: AuthAccountPageViewProps): ReactElement {
   const router = useRouter();
   const environment = useAppEnvironment();
@@ -183,6 +192,11 @@ export default function AccountPageView({
         queryType="authorized"
         preloaded={preloaded_authorized_apps_data}
         uuid={uuidSync}
+      />
+      <DeleteAccountCard
+        className={cardsClassName}
+        account_email={user?.email ?? null}
+        preview={account_deletion_preview}
       />
     </PageContainer>
   );
