@@ -29,6 +29,8 @@ export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {
   "user.disabled": "Account disabled",
   "user.enabled": "Account re-enabled",
   "user.promoted_to_admin": "Promoted to administrator",
+  "user.account_deletion_scheduled": "Account deletion scheduled",
+  "user.account_deletion_cancelled": "Account deletion cancelled",
   "organization.created": "Organization created",
   "organization.deleted": "Organization deleted",
   "organization.invitation_sent": "Invitation sent",
@@ -54,6 +56,7 @@ const WARNING_EVENT_TYPES: ReadonlySet<AuditEventType> = new Set<AuditEventType>
   "user.mfa_reset_by_admin",
   "user.device_authorization_denied",
   "user.disabled",
+  "user.account_deletion_scheduled",
   "organization.deleted",
   "organization.member_removed",
   "organization.service_account_removed",
@@ -157,6 +160,18 @@ export function describeAuditEvent(entry: AuditLogEntry, viewer_uid?: string): s
       return `${actor} re-enabled ${account}.`;
     case "user.promoted_to_admin":
       return `${actor} made ${subject} a platform administrator.`;
+    case "user.account_deletion_scheduled": {
+      const scheduled_for: unknown = entry.details?.scheduled_for;
+      const when: string =
+        typeof scheduled_for === "number" && Number.isFinite(scheduled_for)
+          ? ` on ${new Date(scheduled_for).toISOString().slice(0, 10)}`
+          : "";
+      return `${actor} scheduled the deletion of ${account}${when}.`;
+    }
+    case "user.account_deletion_cancelled":
+      return detail(entry, "via") === "email_link"
+        ? `The scheduled deletion of ${account} was cancelled with the emailed link.`
+        : `${actor} cancelled the scheduled deletion of ${account}.`;
     case "organization.created":
       return `${actor} created the organization.`;
     case "organization.deleted": {

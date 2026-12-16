@@ -313,6 +313,36 @@ describe("Unauthenticated API Requests", () => {
       });
     });
 
+    it("GET /api/me/account-deletion returns 401", () => {
+      cy.request({
+        method: "GET",
+        url: "/api/me/account-deletion",
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
+    it("POST /api/me/account-deletion returns 401", () => {
+      cy.request({
+        method: "POST",
+        url: "/api/me/account-deletion",
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
+    it("DELETE /api/me/account-deletion returns 401", () => {
+      cy.request({
+        method: "DELETE",
+        url: "/api/me/account-deletion",
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
     it("DELETE /api/organizations/:orgId returns 401", () => {
       cy.request({
         method: "DELETE",
@@ -541,6 +571,26 @@ describe("Unauthenticated API Requests", () => {
       cy.request({
         method: "POST",
         url: "/api/admin/send-daily-report",
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
+    it("GET /api/admin/account-deletions/process-due returns 401", () => {
+      cy.request({
+        method: "GET",
+        url: "/api/admin/account-deletions/process-due",
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(401);
+      });
+    });
+
+    it("POST /api/admin/account-deletions/process-due returns 401", () => {
+      cy.request({
+        method: "POST",
+        url: "/api/admin/account-deletions/process-due",
         failOnStatusCode: false,
       }).then((response) => {
         expect(response.status).to.eq(401);

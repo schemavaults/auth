@@ -15,6 +15,7 @@ import getAuthenticatedUserDashboardLinks from "./dashboard-links";
 import { useAdmin } from "@schemavaults/auth-react-provider";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { OrganizationMfaRequirementBanner } from "@/components/OrganizationMfaRequirement";
+import { AccountDeletionScheduledBanner } from "@/components/AccountDeletion";
 import { DashboardSidebarFooter } from "@/components/DashboardSidebarFooter";
 
 type DashboardSidebarLinkProps = Parameters<DashboardLayoutProps["Link"]>[0];
@@ -68,6 +69,7 @@ export default function AuthenticatedAuthServerLayout({
       usePathname={usePathname}
       printHidden
     >
+      <AccountDeletionScheduledBanner />
       <EmailVerificationBanner />
       <OrganizationMfaRequirementBanner />
       {children}

@@ -121,6 +121,22 @@ describe("describeAuditEvent", () => {
       "A sign-in to your account was refused because the account is disabled.",
     );
   });
+
+  test("account deletions say when, and how they were cancelled", () => {
+    const scheduled = entry({
+      event_type: "user.account_deletion_scheduled",
+      details: { request_id: "r", scheduled_for: Date.UTC(2026, 11, 29, 14, 5), grace_period_days: 14 },
+    });
+    expect(describeAuditEvent(scheduled, ME)).toBe("You scheduled the deletion of your account on 2026-12-29.");
+    const viaSession = entry({ event_type: "user.account_deletion_cancelled", details: { request_id: "r", via: "session" } });
+    expect(describeAuditEvent(viaSession, ME)).toBe("You cancelled the scheduled deletion of your account.");
+    const viaLink = entry({
+      event_type: "user.account_deletion_cancelled",
+      actor: null,
+      details: { request_id: "r", via: "email_link" },
+    });
+    expect(describeAuditEvent(viaLink, ME)).toBe("The scheduled deletion of your account was cancelled with the emailed link.");
+  });
 });
 
 describe("event types", () => {

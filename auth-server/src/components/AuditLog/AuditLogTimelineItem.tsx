@@ -37,6 +37,7 @@ import {
   UserCog,
   UserMinus,
   UserPlus,
+  UserX,
   type LucideIcon,
 } from "lucide-react";
 import { LocalDateTime } from "@schemavaults/auth-ui";
@@ -70,6 +71,8 @@ const AUDIT_EVENT_ICONS: Record<AuditEventType, LucideIcon> = {
   "user.disabled": Ban,
   "user.enabled": UserCheck,
   "user.promoted_to_admin": UserCog,
+  "user.account_deletion_scheduled": UserX,
+  "user.account_deletion_cancelled": UserCheck,
   "organization.created": Building2,
   "organization.deleted": Trash2,
   "organization.invitation_sent": MailPlus,

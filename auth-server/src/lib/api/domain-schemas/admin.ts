@@ -204,6 +204,10 @@ export const DailyAdminReportResult = z
       .number()
       .int()
       .openapi({ description: "Members the organization MFA enforcement removed from organizations during the window" }),
+    account_deletions_pending_count: z
+      .number()
+      .int()
+      .openapi({ description: "Self-service account deletions pending when the report was built (due or not)" }),
     window_start: z.iso.datetime().openapi({ description: "Start of the 24h reporting window" }),
     window_end: z.iso.datetime().openapi({ description: "End of the 24h reporting window (now)" }),
   })

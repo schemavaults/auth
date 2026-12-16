@@ -48,6 +48,7 @@ import type { ErrorsTable } from "./errors";
 import type { ClientErrorsTable } from "./client-errors";
 import type { UserEmailLogTable } from "./user-email-log";
 import type { AuditEventsTable } from "./audit-events";
+import type { AccountDeletionRequestsTable } from "./account-deletion-requests/account-deletion-requests-table";
 import type {
   AppDeviceAuthorizationPoliciesTable,
   DeviceAuthorizationsTable,
@@ -81,6 +82,7 @@ export type AuthDatabase = {
   email_verification_tokens: EmailVerificationTokensTable;
   user_email_log: UserEmailLogTable;
   audit_events: AuditEventsTable;
+  account_deletion_requests: AccountDeletionRequestsTable;
   authorization_codes: AuthorizationCodesTable;
   device_authorizations: DeviceAuthorizationsTable;
   app_device_authorization_policies: AppDeviceAuthorizationPoliciesTable;

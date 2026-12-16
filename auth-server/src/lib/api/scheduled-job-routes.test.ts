@@ -13,6 +13,7 @@ async function scheduledJobs(): Promise<Record<string, readonly [AnyOperationDef
   const purge = await import("@/app/api/admin/client-errors/purge-expired/operation");
   const logs = await import("@/app/api/admin/logs/purge-expired/operation");
   const mfa = await import("@/app/api/admin/organizations/enforce-mfa-requirements/operation");
+  const accountDeletions = await import("@/app/api/admin/account-deletions/process-due/operation");
   return {
     "/api/admin/send-daily-report": [dailyReport.sendDailyReportViaGet, dailyReport.sendDailyReportViaPost],
     "/api/admin/client-errors/purge-expired": [purge.purgeExpiredClientErrorsViaGet, purge.purgeExpiredClientErrorsViaPost],
@@ -20,6 +21,10 @@ async function scheduledJobs(): Promise<Record<string, readonly [AnyOperationDef
     "/api/admin/organizations/enforce-mfa-requirements": [
       mfa.enforceOrganizationMfaRequirementsViaGet,
       mfa.enforceOrganizationMfaRequirementsViaPost,
+    ],
+    "/api/admin/account-deletions/process-due": [
+      accountDeletions.processDueAccountDeletionsViaGet,
+      accountDeletions.processDueAccountDeletionsViaPost,
     ],
   };
 }

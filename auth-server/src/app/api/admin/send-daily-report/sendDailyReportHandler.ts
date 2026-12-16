@@ -19,12 +19,14 @@ import { loadClientErrorStorageStatus } from "@/lib/client-errors/intake-policy"
 import sendEmailViaMailServer from "@/lib/mail/send-email-via-mail-server";
 import captureServerException from "@/lib/captureServerException";
 import { loadOrganizationMfaDailyReport } from "@/lib/auth-db/organization-mfa-requirements";
+import { loadAccountDeletionDailyReport } from "@/lib/account-deletion/load-account-deletion-daily-report";
 import {
   buildDailyAdminReport,
   DAILY_REPORT_CLIENT_ERROR_TOP_N,
   DAILY_REPORT_ORGANIZATION_MFA_LIST_LIMIT,
   DAILY_REPORT_ORGANIZATION_MFA_UPCOMING_HOURS,
 } from "./buildReportHtml";
+import { DAILY_REPORT_ACCOUNT_DELETIONS_LIST_LIMIT } from "./buildAccountDeletionsSection";
 import type { RedisCache } from "@/lib/redis";
 import getAuthServerFriendlyName from "@/lib/config/auth-server-friendly-name";
 import getAuthServerEmailAccentColor from "@/lib/config/email-accent-color";
@@ -62,6 +64,7 @@ export async function sendDailyReportHandler({
       clientErrorStats,
       clientErrorStorage,
       organizationMfa,
+      accountDeletions,
     ] = await Promise.all([
       listUsersCreatedSince(dbh.db, windowStart.getTime()),
       listOrganizationsCreatedSince(dbh.db, windowStart.getTime()),
@@ -76,6 +79,11 @@ export async function sendDailyReportHandler({
         now: windowEnd.getTime(),
         upcoming_until: windowEnd.getTime() + DAILY_REPORT_ORGANIZATION_MFA_UPCOMING_HOURS * 60 * 60 * 1000,
         list_limit: DAILY_REPORT_ORGANIZATION_MFA_LIST_LIMIT,
+      }),
+      loadAccountDeletionDailyReport(dbh.db, {
+        since: windowStart.getTime(),
+        now: windowEnd.getTime(),
+        list_limit: DAILY_REPORT_ACCOUNT_DELETIONS_LIST_LIMIT,
       }),
     ]);
     // Client error reports only carry the app id; name the apps the report lists.
@@ -115,6 +123,7 @@ export async function sendDailyReportHandler({
         appNames: clientErrorAppNames,
       },
       organizationMfa,
+      accountDeletions,
     });
 
     const dateLabel = windowEnd.toISOString().slice(0, 10);
@@ -143,6 +152,7 @@ export async function sendDailyReportHandler({
       client_errors_count: clientErrorStats.totals.errors,
       client_error_groups_count: clientErrorStats.totals.groups,
       organization_mfa_removals_count: organizationMfa.removals_total,
+      account_deletions_pending_count: accountDeletions.pending_total,
       window_start: windowStart.toISOString(),
       window_end: windowEnd.toISOString(),
     });

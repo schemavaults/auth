@@ -28,6 +28,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  UserX,
   type LucideIcon,
 } from "lucide-react";
 import { LocalDateTime } from "@schemavaults/auth-ui";
@@ -48,6 +49,7 @@ const EMAIL_TYPE_LABELS: Record<UserEmailLogEmailType, string> = {
   mfa_removed_alert: "MFA removed alert",
   mfa_admin_reset_alert: "MFA reset alert",
   mfa_recovery_codes_regenerated_alert: "Recovery codes regenerated alert",
+  account_deletion_scheduled: "Account deletion scheduled",
 };
 
 const EMAIL_TYPE_ICONS: Record<UserEmailLogEmailType, LucideIcon> = {
@@ -57,6 +59,7 @@ const EMAIL_TYPE_ICONS: Record<UserEmailLogEmailType, LucideIcon> = {
   mfa_removed_alert: ShieldOff,
   mfa_admin_reset_alert: ShieldAlert,
   mfa_recovery_codes_regenerated_alert: RefreshCw,
+  account_deletion_scheduled: UserX,
 };
 
 /** What the user did that sent each `user_request` e-mail. */
@@ -67,6 +70,7 @@ const USER_REQUEST_DESCRIPTIONS: Record<UserEmailLogEmailType, string> = {
   mfa_removed_alert: "Sent after the user removed an MFA factor",
   mfa_admin_reset_alert: "Requested by the user",
   mfa_recovery_codes_regenerated_alert: "Sent after the user regenerated their recovery codes",
+  account_deletion_scheduled: "Sent after the user scheduled the deletion of their account",
 };
 
 function describeSource(entry: UserEmailLogEntry): ReactNode {

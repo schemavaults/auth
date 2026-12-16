@@ -22,6 +22,7 @@ export const PAGE_TITLES = {
   "/account": "Account",
   "/account/audit-log": "Account audit log",
   "/account/connected-apps": "Third-party access",
+  "/account/deletion": "Delete account",
   "/mfa": "Multi-factor authentication",
   "/orgs": "Organizations",
   "/orgs/new": "New organization",
@@ -56,6 +57,7 @@ export const PAGE_TITLES = {
   "/auth/reset-password": "Reset password",
   "/auth/verify-email": "Verify your email",
   "/auth/verify-email/required": "Verify your email",
+  "/auth/cancel-account-deletion": "Keep your account",
   "/device": "Connect a device",
 
   // Everything else

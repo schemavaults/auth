@@ -159,7 +159,21 @@ export const SERVER_SETTING_DEFINITIONS = {
     defaultValue: 90,
     schema: z.number().int().min(0).max(3650),
     description:
-      "How many days the e-mail log is kept (the verification, password reset and MFA alert e-mails sent to each user, with the recipient address, shown as the Email Log on /admin/users/[uid]). Older entries are deleted automatically by the daily scheduled job (GET /api/admin/logs/purge-expired). 0 keeps entries until their user is deleted.",
+      "How many days the e-mail log is kept (the verification, password reset, MFA alert and account deletion e-mails sent to each user, with the recipient address, shown as the Email Log on /admin/users/[uid]). Older entries are deleted automatically by the daily scheduled job (GET /api/admin/logs/purge-expired). 0 keeps entries until their user is deleted.",
+  },
+  allow_account_self_deletion: {
+    valueType: "boolean" as const,
+    defaultValue: true,
+    schema: z.boolean(),
+    description:
+      "Whether users may schedule the deletion of their own account on /account/deletion (POST /api/me/account-deletion). While off, scheduling is refused with 403; deletions already scheduled still happen when their grace period ends and can still be cancelled.",
+  },
+  account_deletion_grace_period_days: {
+    valueType: "number" as const,
+    defaultValue: 14,
+    schema: z.number().int().min(1).max(90),
+    description:
+      "How many days pass between a user scheduling the deletion of their account and the daily scheduled job (GET /api/admin/account-deletions/process-due) deleting it. During the grace period the account stays usable and the deletion can be cancelled, signed in or with the e-mailed link. Applies to new requests; pending ones keep the grace period they were made with.",
   },
 } as const satisfies Record<
   string,

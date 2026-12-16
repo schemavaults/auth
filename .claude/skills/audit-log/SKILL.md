@@ -8,7 +8,7 @@ description: The user and organization audit logs of the auth server — the `AU
 ## What is recorded, and where
 
 - `AUDIT_EVENTS` (migration `00054-audit-events-table.ts`, types in `src/lib/auth-db/audit-events/`): one row per security-relevant action.
-  - `actor_uid` / `actor_email`: who did it. Both NULL when nobody was signed in (a refused sign-in, a password reset link) or the server did it (the MFA enforcement job).
+  - `actor_uid` / `actor_email`: who did it. Both NULL when nobody was signed in (a refused sign-in, a password reset link, an account deletion cancelled with its e-mailed link) or the server did it (the MFA enforcement job).
   - `subject_uid` / `subject_email`: the account the event is about, when there is one. May be the actor.
   - `organization_id`: puts the row in that organization's log.
   - `client_app_id`, `ip_address`, `user_agent`, `details` (JSONB, event-specific).

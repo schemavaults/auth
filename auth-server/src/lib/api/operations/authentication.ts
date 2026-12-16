@@ -10,6 +10,7 @@ import { requestPasswordReset } from "@/app/api/auth/reset-password/request/oper
 import { confirmPasswordReset } from "@/app/api/auth/reset-password/confirm/operation";
 import { requestEmailVerification } from "@/app/api/auth/verify-email/request/operation";
 import { confirmEmailVerification } from "@/app/api/auth/verify-email/confirm/operation";
+import { cancelAccountDeletionWithEmailToken } from "@/app/api/auth/account-deletion/cancel/operation";
 import { lookupDeviceAuthorization } from "@/app/api/auth/device/lookup/operation";
 import { approveDeviceAuthorizationOperation } from "@/app/api/auth/device/approve/operation";
 import { denyDeviceAuthorization } from "@/app/api/auth/device/deny/operation";
@@ -27,6 +28,7 @@ export const authenticationOperations: readonly AnyOperationDefinition[] = [
   confirmPasswordReset,
   requestEmailVerification,
   confirmEmailVerification,
+  cancelAccountDeletionWithEmailToken,
   lookupDeviceAuthorization,
   approveDeviceAuthorizationOperation,
   denyDeviceAuthorization,
