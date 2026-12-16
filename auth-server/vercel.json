@@ -16,6 +16,10 @@
       "schedule": "17 3 * * *"
     },
     {
+      "path": "/api/admin/logs/purge-expired",
+      "schedule": "51 3 * * *"
+    },
+    {
       "path": "/api/admin/organizations/enforce-mfa-requirements",
       "schedule": "43 4 * * *"
     },

@@ -7,7 +7,8 @@
 // The uid column is intentionally NOT a foreign key: we do not want error
 // capture to fail if the associated user is deleted, and ON DELETE CASCADE
 // would wipe forensic data we may still need. Retention is out of scope for
-// this migration.
+// this migration: rows older than the `server_errors_retention_days` server
+// setting are deleted by the daily /api/admin/logs/purge-expired job.
 
 import type { Kysely } from "@schemavaults/dbh";
 import { sql } from "@/sql";

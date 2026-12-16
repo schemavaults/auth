@@ -140,6 +140,27 @@ export const SERVER_SETTING_DEFINITIONS = {
     description:
       "How many days client error reports are kept; older reports are deleted automatically by the daily scheduled job (GET /api/admin/client-errors/purge-expired) and, at most once an hour, while reports arrive or the dashboard is open. 0 keeps reports until an administrator deletes them.",
   },
+  audit_events_retention_days: {
+    valueType: "number" as const,
+    defaultValue: 180,
+    schema: z.number().int().min(0).max(3650),
+    description:
+      "How many days audit log events are kept (the security events users see on /account/audit-log and organization owners on their organization's audit log, with the request's IP address and user agent and the e-mail addresses involved). Older events are deleted automatically by the daily scheduled job (GET /api/admin/logs/purge-expired). 0 keeps events indefinitely (a deleted user's own events still go with their account).",
+  },
+  server_errors_retention_days: {
+    valueType: "number" as const,
+    defaultValue: 180,
+    schema: z.number().int().min(0).max(3650),
+    description:
+      "How many days captured server errors are kept (the ERRORS table browsed on /admin/errors, whose rows can name the signed-in user and the request's details). Older errors are deleted automatically by the daily scheduled job (GET /api/admin/logs/purge-expired). 0 keeps errors until an administrator deletes them.",
+  },
+  user_email_log_retention_days: {
+    valueType: "number" as const,
+    defaultValue: 180,
+    schema: z.number().int().min(0).max(3650),
+    description:
+      "How many days the e-mail log is kept (the verification, password reset, MFA alert and account deletion e-mails sent to each user, with the recipient address, shown as the Email Log on /admin/users/[uid]). Older entries are deleted automatically by the daily scheduled job (GET /api/admin/logs/purge-expired). 0 keeps entries until their user is deleted.",
+  },
   allow_account_self_deletion: {
     valueType: "boolean" as const,
     defaultValue: true,
