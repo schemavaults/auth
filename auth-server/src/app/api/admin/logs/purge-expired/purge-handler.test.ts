@@ -7,6 +7,9 @@ mock.module("server-only", () => ({}));
 const { PURGE_EXPIRED_LOGS_ROUTE, purgeExpiredLogsHandler } = await import("./purge-handler");
 
 const ADMIN_UID = "77777777-7777-4777-8777-777777777777";
+
+/** The log roll-up the purge runs first is tested on its own; these tests skip it. */
+const noRollUp = async (): Promise<null> => null;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface PurgeBody {
@@ -92,7 +95,7 @@ describe("purgeExpiredLogsHandler", () => {
   test("purges the three logs with the 180-day defaults and reports per-log counts and cutoffs", async () => {
     const { db, deletes, captured } = fakeDb({ deleted: { audit_events: 7, errors: 2, user_email_log: 1 } });
     const before = Date.now();
-    const response = await purgeExpiredLogsHandler({ db });
+    const response = await purgeExpiredLogsHandler({ rollUpFirst: noRollUp, db });
     const body = (await response.json()) as PurgeBody;
 
     expect(response.status).toBe(200);
@@ -115,7 +118,7 @@ describe("purgeExpiredLogsHandler", () => {
     const { db, deletes } = fakeDb({
       settings: { audit_events_retention_days: 0, server_errors_retention_days: 30, user_email_log_retention_days: 0 },
     });
-    const body = (await (await purgeExpiredLogsHandler({ db })).json()) as PurgeBody;
+    const body = (await (await purgeExpiredLogsHandler({ rollUpFirst: noRollUp, db })).json()) as PurgeBody;
 
     expect(deletes).toEqual(["errors"]);
     expect(body.data?.audit_events).toEqual({ retention_days: 0, deleted: 0, cutoff: null });
@@ -125,7 +128,7 @@ describe("purgeExpiredLogsHandler", () => {
 
   test("records a failed log to ERRORS and answers 500 after purging the others", async () => {
     const { db, deletes, captured } = fakeDb({ deleted: { audit_events: 3 }, failingDeletes: ["user_email_log"] });
-    const response = await purgeExpiredLogsHandler({ db, uid: ADMIN_UID });
+    const response = await purgeExpiredLogsHandler({ rollUpFirst: noRollUp, db, uid: ADMIN_UID });
     const body = (await response.json()) as PurgeBody;
 
     expect(response.status).toBe(500);
@@ -140,11 +143,26 @@ describe("purgeExpiredLogsHandler", () => {
 
   test("records a settings failure and deletes nothing", async () => {
     const { db, deletes, captured } = fakeDb({ failingSettings: true });
-    const response = await purgeExpiredLogsHandler({ db });
+    const response = await purgeExpiredLogsHandler({ rollUpFirst: noRollUp, db });
 
     expect(response.status).toBe(500);
     expect(deletes).toEqual([]);
     expect(captured).toHaveLength(1);
     expect(captured[0]?.op_name).toBe("purge_expired_logs_handler.loadLogRetentionDays");
+  });
+
+  test("rolls up the logs before deleting anything, and still purges when the roll-up throws", async () => {
+    const { db, deletes } = fakeDb();
+    const order: string[] = [];
+    const rollUpFirst = async (_db: unknown, uid: string | undefined) => {
+      order.push(`roll-up:${uid}`);
+      expect(deletes).toEqual([]);
+      throw new Error("roll-up failed");
+    };
+    const response = await purgeExpiredLogsHandler({ db, uid: ADMIN_UID, rollUpFirst });
+
+    expect(order).toEqual([`roll-up:${ADMIN_UID}`]);
+    expect(response.status).toBe(200);
+    expect(deletes).toEqual(["audit_events", "errors", "user_email_log"]);
   });
 });

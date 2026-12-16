@@ -70,6 +70,9 @@ describe("Admin settings API", () => {
         "audit_events_retention_days",
         "server_errors_retention_days",
         "user_email_log_retention_days",
+        "log_rollups_enabled",
+        "log_rollup_min_group_size",
+        "log_rollup_sync_url",
       ]) {
         expect(keys, `settings include ${expected}`).to.include(expected);
       }
