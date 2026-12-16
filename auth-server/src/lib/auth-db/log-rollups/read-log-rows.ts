@@ -30,11 +30,11 @@ function toNumber(value: unknown): number {
   return typeof value === "number" ? value : Number(value);
 }
 
-function page<L extends RollupLog, R extends { created_at: unknown; id: string }>(
+function page<R extends { created_at: unknown; id: string }, T>(
   rows: R[],
   limit: number,
-  toInput: (row: R) => RollupInputs[L],
-): LogRowsPage<L> {
+  toInput: (row: R) => T,
+): { rows: T[]; next: LogRowsCursor | null } {
   const last: R | undefined = rows[rows.length - 1];
   return {
     rows: rows.map(toInput),

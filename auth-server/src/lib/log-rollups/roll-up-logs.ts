@@ -7,6 +7,7 @@ import {
   getOldestLogRowCreatedAt,
   insertRolledUpDay,
   type LogRowsCursor,
+  type LogRowsPage,
 } from "@/lib/auth-db/log-rollups";
 import { RollupAccumulator } from "./aggregate-rollup";
 import { ROW_DIMENSIONS, type RolledUpRow, type RollupInputs } from "./row-dimensions";
@@ -92,7 +93,7 @@ async function rollUpDay<L extends RollupLog>(
   const toRow = ROW_DIMENSIONS[log] as (row: RollupInputs[L]) => RolledUpRow;
   let after: LogRowsCursor | null = null;
   do {
-    const page = await read(db, { start_ms, end_ms, after, limit: page_size });
+    const page: LogRowsPage<L> = await read(db, { start_ms, end_ms, after, limit: page_size });
     for (const row of page.rows) accumulator.add(toRow(row as RollupInputs[L]));
     after = page.next;
   } while (after);

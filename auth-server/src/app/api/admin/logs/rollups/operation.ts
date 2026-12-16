@@ -28,7 +28,6 @@ export const listLogRollups = defineOperation({
       description: "The rolled-up days in the range",
       schema: z.object({ success: z.literal(true), message: z.string(), data: z.object({ days: z.array(LogRollupDay) }) }),
     },
-    400: { description: "`to` is before `from`, or the range is longer than 366 days", schema: ErrorResponse },
     ...validationErrorResponse,
     ...adminErrorResponses,
     500: { description: "Failed to read the log rollups", schema: ErrorResponse },

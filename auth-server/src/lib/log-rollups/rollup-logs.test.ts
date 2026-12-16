@@ -27,7 +27,7 @@ describe("UTC days", () => {
 
 describe("ROLLUP_LOGS", () => {
   test("lists every log once, with distinct dimensions", () => {
-    expect([...ROLLUP_LOG_NAMES].sort()).toEqual(Object.keys(ROLLUP_LOGS).sort());
+    expect([...ROLLUP_LOG_NAMES].sort() as string[]).toEqual(Object.keys(ROLLUP_LOGS).sort());
     for (const log of ROLLUP_LOG_NAMES) {
       const names = rollupDimensionNames(log);
       expect(new Set(names).size, log).toBe(names.length);
