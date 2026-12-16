@@ -66,6 +66,8 @@ describe("GET /api/openapi.json (auth server)", () => {
         "/api/me/invitations",
         "/api/me/connected-apps",
         "/api/me/connected-apps/{app_id}/scopes/{api_server_scope_id}",
+        "/api/me/account-deletion",
+        "/api/auth/account-deletion/cancel",
         "/api/apps",
         "/api/apps/{app_id}",
         "/api/apps/{app_id}/service-account",
@@ -145,6 +147,7 @@ describe("GET /api/openapi.json (auth server)", () => {
         ["/api/auth/login", "post"],
         ["/api/oidc/token", "post"],
         ["/api/oidc/revoke", "post"],
+        ["/api/auth/account-deletion/cancel", "post"],
         ["/api/environment", "get"],
         ["/api/config/app-id", "get"],
       ] as const) {

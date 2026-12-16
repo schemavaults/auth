@@ -80,6 +80,13 @@ the budget in the operation's `description`.
   MFA proof goes through `mfaProofFailureLockoutResponse()` /
   `recordMfaProofFailure()` (`lib/mfa/proof-failure-lockout.ts`), which share one
   per-account budget across the login challenge and the step-up proofs.
+- Re-verifies the password of a signed-in user (scheduling an account
+  deletion): a failure-counted lockout keyed on `uid` of its own, not
+  `LOGIN_ACCOUNT_LOCKOUT` (sharing it would let a hijacked session lock the
+  owner out of signing in), plus a per-IP limit. If the action e-mails the
+  account, a per-account budget on the rows it creates keeps
+  create -> cancel -> create from becoming a mail loop
+  (`ACCOUNT_DELETION_*`, see the `account-deletion` skill).
 - Sends e-mail to a caller-chosen address: per address **and** per IP, counted
   whether or not an account exists (otherwise the 429 enumerates accounts).
 - Sends e-mail to another user on a signed-in user's say-so: per sender, per

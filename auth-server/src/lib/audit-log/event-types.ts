@@ -33,6 +33,8 @@ export const auditEventTypes = [
   "user.disabled",
   "user.enabled",
   "user.promoted_to_admin",
+  "user.account_deletion_scheduled",
+  "user.account_deletion_cancelled",
   "organization.created",
   "organization.deleted",
   "organization.invitation_sent",

@@ -39,6 +39,7 @@ export const CRAWLER_DISALLOWED_PATH_PREFIXES = [
   "/auth/mfa",
   "/auth/reset-password",
   "/auth/verify-email",
+  "/auth/cancel-account-deletion",
   "/close_window",
   "/device",
   "/error",

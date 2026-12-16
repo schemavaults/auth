@@ -18,6 +18,10 @@
     {
       "path": "/api/admin/organizations/enforce-mfa-requirements",
       "schedule": "43 4 * * *"
+    },
+    {
+      "path": "/api/admin/account-deletions/process-due",
+      "schedule": "29 5 * * *"
     }
   ]
 }

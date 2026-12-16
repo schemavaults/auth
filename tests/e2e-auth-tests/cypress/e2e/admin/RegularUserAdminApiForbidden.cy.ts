@@ -249,6 +249,30 @@ describe("Regular User Admin API Forbidden", () => {
     });
   });
 
+  // Same split as the daily report: GET is the scheduled job's (cron secret
+  // only), POST runs it for an administrator.
+  it("GET /api/admin/account-deletions/process-due returns 401 for authenticated non-admin", () => {
+    cy.request({
+      method: "GET",
+      url: `/api/admin/account-deletions/process-due`,
+      failOnStatusCode: false,
+    }).then((response) => {
+      expect(response.status).to.eq(401);
+      expect(response.body).to.have.property("success", false);
+    });
+  });
+
+  it("POST /api/admin/account-deletions/process-due returns 403 for authenticated non-admin", () => {
+    cy.request({
+      method: "POST",
+      url: `/api/admin/account-deletions/process-due`,
+      failOnStatusCode: false,
+    }).then((response) => {
+      expect(response.status).to.eq(403);
+      expect(response.body).to.have.property("success", false);
+    });
+  });
+
   it("POST /api/admin/users/:uid/disable returns 403 for authenticated non-admin", () => {
     cy.request({
       method: "POST",

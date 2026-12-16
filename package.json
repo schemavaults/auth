@@ -6,7 +6,7 @@
     "url": "git+https://github.com/schemavaults/auth.git"
   },
   "devDependencies": {
-    "turbo": "2.9.14",
+    "turbo": "2.11.14",
     "@schemavaults/send-email": "0.6.1"
   },
   "workspaces": [

@@ -53,7 +53,7 @@ nginx (next section).
 
 ## Scheduled jobs
 
-The auth server exposes three endpoints meant to run on a schedule. On Vercel
+The auth server exposes four endpoints meant to run on a schedule. On Vercel
 they are declared as crons in `auth-server/vercel.json`; this stack has no
 scheduler, so run them from the host's crontab. Each endpoint's `GET` (what
 the crontab lines below send) only accepts the deployment's cron secret: set
@@ -65,12 +65,14 @@ with `POST` and their session instead; `POST` refuses the cron secret.
 | --- | --- | --- |
 | `/api/admin/client-errors/purge-expired` | daily, 03:17 | Deletes client error reports older than the `client_error_reports_retention_days` server setting (default 30) |
 | `/api/admin/organizations/enforce-mfa-requirements` | daily, 04:43 | Removes members of organizations that require MFA whose grace period ended without MFA (the daily report lists them), and sends the `organization-mfa-required` emails still owed |
+| `/api/admin/account-deletions/process-due` | daily, 05:29 | Deletes the accounts whose self-service deletion grace period ended (skipping disabled and blocked ones, which stay pending), and retries the `account-deletion-scheduled` emails the mail server has not accepted yet |
 | `/api/admin/send-daily-report` | daily, 21:00 | E-mails the 24-hour activity report to the administrator mailing list |
 
 ```cron
 # crontab -e (replace the URL with SCHEMAVAULTS_AUTH_SERVER_URL; keep the secret out of shared files)
 17 3 * * * curl -fsS -H "Authorization: Bearer $(cat /etc/schemavaults-auth/cron-secret)" https://auth.example.com/api/admin/client-errors/purge-expired > /dev/null
 43 4 * * * curl -fsS -H "Authorization: Bearer $(cat /etc/schemavaults-auth/cron-secret)" https://auth.example.com/api/admin/organizations/enforce-mfa-requirements > /dev/null
+29 5 * * * curl -fsS -H "Authorization: Bearer $(cat /etc/schemavaults-auth/cron-secret)" https://auth.example.com/api/admin/account-deletions/process-due > /dev/null
 0 21 * * * curl -fsS -H "Authorization: Bearer $(cat /etc/schemavaults-auth/cron-secret)" https://auth.example.com/api/admin/send-daily-report > /dev/null
 ```
 
@@ -80,6 +82,9 @@ once an hour); the job guarantees the retention period when neither happens.
 Without the MFA enforcement job, a member whose grace period ended still loses
 the use of their membership at once, but the membership itself is only removed
 (and failed requirement emails only retried) when the job runs.
+Without the account deletion job, accounts whose owners scheduled their
+deletion are never deleted: their requests stay pending (and can still be
+cancelled) until the job runs.
 
 ## Database
 
