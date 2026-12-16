@@ -89,7 +89,8 @@ editing the file:
 | --- | --- |
 | `SCHEMAVAULTS_VERCEL_BUILD_RUN_MIGRATIONS=true` | After a successful Next.js build, apply pending database migrations to the database configured by the project's environment variables. A failed migration fails the build, so nothing broken is deployed. |
 | `SCHEMAVAULTS_VERCEL_BUILD_STRIP_TEST_ROUTES=true` | Remove `src/app/api/test` before building so the E2E seed endpoints are absent from the bundle (they are already disabled at runtime outside the `test` environment). |
-| `CRON_SECRET` | Bearer token Vercel presents when invoking the crons (`GET /api/admin/send-daily-report`, `/api/admin/client-errors/purge-expired`, `/api/admin/logs/purge-expired`, `/api/admin/organizations/enforce-mfa-requirements`, `/api/admin/account-deletions/process-due`). Their `GET` accepts only this secret (and refuses everything while it is unset); administrators run them with `POST` and their session. |
+| `CRON_SECRET` | Bearer token Vercel presents when invoking the crons (`GET /api/admin/send-daily-report`, `/api/admin/client-errors/purge-expired`, `/api/admin/logs/roll-up`, `/api/admin/logs/purge-expired`, `/api/admin/organizations/enforce-mfa-requirements`, `/api/admin/account-deletions/process-due`). Their `GET` accepts only this secret (and refuses everything while it is unset); administrators run them with `POST` and their session. |
+| `PRIVATE_LOG_ROLLUP_SYNC_SECRET` | Optional. Signs the daily push of the anonymized log counts to the `log_rollup_sync_url` server setting (`X-SchemaVaults-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`); at least 32 characters. The push is skipped while it is unset. |
 
 Both build flags are only honoured when `VERCEL_ENV=production`, so preview deployments never
 migrate a database.

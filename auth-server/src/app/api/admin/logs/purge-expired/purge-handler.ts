@@ -7,6 +7,7 @@ import { describeExpiredLogsPurge } from "@/lib/log-retention/describe-expired-l
 import { loadLogRetentionDays } from "@/lib/log-retention/load-log-retention-days";
 import { purgeExpiredLogs } from "@/lib/log-retention/purge-expired-logs";
 import { RETAINED_LOGS, RETAINED_LOG_NAMES, type LogRetentionDays, type RetainedLog } from "@/lib/log-retention/retained-logs";
+import { runLogRollup } from "@/lib/log-rollups/run-log-rollup";
 
 export const PURGE_EXPIRED_LOGS_ROUTE = "/api/admin/logs/purge-expired";
 
@@ -14,6 +15,16 @@ export interface PurgeExpiredLogsInputs {
   db: Kysely<AuthDatabase>;
   /** The administrator who triggered the run; absent for the cron job. */
   uid?: string;
+  /**
+   * Counts the days about to be deleted into the anonymized log rollups
+   * first (when `log_rollups_enabled` is on). Tests replace it.
+   */
+  rollUpFirst?: (db: Kysely<AuthDatabase>, uid: string | undefined) => Promise<unknown>;
+}
+
+/** The roll-up the purge runs first: no push, failures only recorded (the purge goes ahead). */
+async function rollUpBeforePurge(db: Kysely<AuthDatabase>, uid: string | undefined): Promise<unknown> {
+  return runLogRollup({ db, route: PURGE_EXPIRED_LOGS_ROUTE, uid, push: false });
 }
 
 /**
@@ -25,8 +36,17 @@ export interface PurgeExpiredLogsInputs {
  * POST (session), so both answer with the same body. A log whose delete
  * fails is recorded to the ERRORS table and the run answers 500, after the
  * other logs were purged.
+ *
+ * Before deleting anything it rolls up the days not rolled up yet (see
+ * /api/admin/logs/roll-up), so no day is deleted uncounted even if the
+ * roll-up job did not run. A failed roll-up is recorded and does not stop
+ * the purge: the retention period is a promise to users.
  */
-export async function purgeExpiredLogsHandler({ db, uid }: PurgeExpiredLogsInputs): Promise<Response> {
+export async function purgeExpiredLogsHandler({
+  db,
+  uid,
+  rollUpFirst = rollUpBeforePurge,
+}: PurgeExpiredLogsInputs): Promise<Response> {
   let retention: LogRetentionDays;
   try {
     retention = await loadLogRetentionDays(db);
@@ -42,6 +62,11 @@ export async function purgeExpiredLogsHandler({ db, uid }: PurgeExpiredLogsInput
     );
   }
 
+  try {
+    await rollUpFirst(db, uid);
+  } catch {
+    // runLogRollup records its own failures and never throws; the purge goes ahead regardless.
+  }
   const purge = await purgeExpiredLogs(db, retention);
   const failed = new Set<RetainedLog>(purge.failures.map((failure) => failure.log));
   for (const failure of purge.failures) {

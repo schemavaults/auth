@@ -48,6 +48,7 @@ import type { ErrorsTable } from "./errors";
 import type { ClientErrorsTable } from "./client-errors";
 import type { UserEmailLogTable } from "./user-email-log";
 import type { AuditEventsTable } from "./audit-events";
+import type { LogRollupDaysTable, LogRollupsTable } from "./log-rollups/log-rollups-table";
 import type { AccountDeletionRequestsTable } from "./account-deletion-requests/account-deletion-requests-table";
 import type {
   AppDeviceAuthorizationPoliciesTable,
@@ -104,6 +105,8 @@ export type AuthDatabase = {
   server_traces: ServerTracesTable;
   errors: ErrorsTable;
   client_errors: ClientErrorsTable;
+  log_rollup_days: LogRollupDaysTable;
+  log_rollups: LogRollupsTable;
   user_mfa_factors: UserMfaFactorsTable;
   user_mfa_recovery_codes: UserMfaRecoveryCodesTable;
   user_webauthn_credentials: UserWebauthnCredentialsTable;

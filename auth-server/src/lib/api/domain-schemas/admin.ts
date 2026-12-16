@@ -13,6 +13,7 @@ import {
   userEmailLogStatuses,
 } from "@/lib/auth-db/user-email-log/user-email-log-table";
 import { serverTraceOpCategories, serverTraceSchema } from "@/lib/server-trace-schema";
+import { isUtcDay } from "@/lib/log-rollups/rollup-logs";
 
 /**
  * Schemas shared by the "admin" domain operations (`src/app/api/admin/**`).
@@ -248,3 +249,96 @@ export const ExpiredLogsPurgeResult = z
       }),
   })
   .openapi("ExpiredLogsPurgeResult");
+
+const rollupLogSchema = z.enum(["audit_events", "server_errors", "user_email_log", "client_errors"]).openapi({
+  description:
+    "A rolled-up log: `audit_events` (the audit logs), `server_errors` (the captured server errors), `user_email_log` (the e-mails sent to users) or `client_errors` (the errors client applications reported)",
+});
+
+const utcDaySchema = z.string().refine(isUtcDay, { message: "Must be a UTC day, YYYY-MM-DD" }).openapi({
+  description: "A UTC day, `YYYY-MM-DD`",
+  example: "2026-12-01",
+});
+
+/** What a run of the log roll-up job did to one log. */
+export const LogRollUpSummary = z
+  .object({
+    days: z.number().int().nonnegative().openapi({ description: "Days rolled up by this run" }),
+    rows_read: z.number().int().nonnegative().openapi({ description: "Log rows counted by this run" }),
+    first_day: utcDaySchema.nullable().openapi({ description: "First day rolled up by this run; null when none was" }),
+    last_day: utcDaySchema.nullable().openapi({ description: "Last day rolled up by this run; null when none was" }),
+    more_pending: z.boolean().openapi({
+      description: "Whether finished days were left for the next run (at most 90 days of each log are rolled up per run)",
+    }),
+  })
+  .openapi("LogRollUpSummary");
+
+/** What a run of the log roll-up job pushed to the sync URL. */
+export const LogRollupSyncSummary = z
+  .object({
+    skipped: z.enum(["no_sync_url", "invalid_sync_url", "missing_secret"]).nullable().openapi({
+      description:
+        "Why nothing was pushed: `no_sync_url` (`log_rollup_sync_url` is empty), `invalid_sync_url`, or `missing_secret` (PRIVATE_LOG_ROLLUP_SYNC_SECRET is unset or shorter than 32 characters); null when the push ran",
+    }),
+    pushed: z.number().int().nonnegative().openapi({ description: "Days pushed and accepted" }),
+    failed: z
+      .object({ log: z.string(), day: z.string(), error: z.string() })
+      .nullable()
+      .openapi({ description: "The day the push stopped at, and why; it is pushed again by the next run" }),
+    more_pending: z.boolean().openapi({ description: "Whether days not pushed yet were left for the next run" }),
+  })
+  .openapi("LogRollupSyncSummary");
+
+/** Body of a successful run of the log roll-up job (`/api/admin/logs/roll-up`). */
+export const LogRollUpResult = z
+  .object({
+    success: z.literal(true),
+    message: z.string(),
+    data: z.object({
+      enabled: z.boolean().openapi({ description: "`log_rollups_enabled`; when false nothing was rolled up or pushed" }),
+      min_group_size: z.number().int().openapi({ description: "`log_rollup_min_group_size` the days were rolled up with" }),
+      logs: z.object({
+        audit_events: LogRollUpSummary,
+        server_errors: LogRollUpSummary,
+        user_email_log: LogRollUpSummary,
+        client_errors: LogRollUpSummary,
+      }),
+      sync: LogRollupSyncSummary,
+    }),
+  })
+  .openapi("LogRollUpResult");
+
+/** One row of a day's anonymized counts. */
+export const LogRollupRow = z
+  .object({
+    dimensions: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])).openapi({
+      description:
+        "What the row counts (an event type, a browser, a route pattern...). `*` marks a detail hidden because the group was smaller than the minimum group size; a row whose every value is `*` holds the day's remainder.",
+    }),
+    events: z.number().int().positive().openapi({ description: "Log rows in the group" }),
+    people: z.number().int().nonnegative().nullable().openapi({
+      description:
+        "Distinct people (accounts, else addresses) in the group; null when fewer than the minimum group size (only on the remainder row)",
+    }),
+  })
+  .openapi("LogRollupRow");
+
+/** One rolled-up (log, day). */
+export const LogRollupDay = z
+  .object({
+    log: rollupLogSchema,
+    day: utcDaySchema,
+    rolled_up_at: z.number().int().openapi({ description: "When the day was rolled up (Unix epoch milliseconds)" }),
+    min_group_size: z.number().int(),
+    rows_read: z.number().int().nonnegative().openapi({ description: "Log rows counted (the sum of `rows[].events`)" }),
+    synced_at: z.number().int().nullable().openapi({ description: "When the day was pushed to the sync URL; null when not yet" }),
+    rows: z.array(LogRollupRow),
+  })
+  .openapi("LogRollupDay");
+
+/** Query of `GET /api/admin/logs/rollups`. */
+export const logRollupsQuerySchema = z.object({
+  from: utcDaySchema.openapi({ description: "First UTC day, `YYYY-MM-DD` (inclusive)" }),
+  to: utcDaySchema.openapi({ description: "Last UTC day, `YYYY-MM-DD` (inclusive); at most 366 days after `from`" }),
+  log: rollupLogSchema.optional(),
+});

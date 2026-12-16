@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { ServerSettingValueType } from "./server-settings-table";
 import { apiServerIdSchema } from "@schemavaults/app-definitions";
+import { MIN_GROUP_SIZE_CEILING, MIN_GROUP_SIZE_FLOOR } from "@/lib/log-rollups/aggregate-rollup";
+import { isUsableSyncUrl } from "@/lib/log-rollups/sync-url";
 
 /**
  * Built-in domain of service-account emails: `.invalid` is reserved by
@@ -174,6 +176,29 @@ export const SERVER_SETTING_DEFINITIONS = {
     schema: z.number().int().min(1).max(90),
     description:
       "How many days pass between a user scheduling the deletion of their account and the daily scheduled job (GET /api/admin/account-deletions/process-due) deleting it. During the grace period the account stays usable and the deletion can be cancelled, signed in or with the e-mailed link. Applies to new requests; pending ones keep the grace period they were made with.",
+  },
+  log_rollups_enabled: {
+    valueType: "boolean" as const,
+    defaultValue: true,
+    schema: z.boolean(),
+    description:
+      "Whether the daily scheduled job (GET /api/admin/logs/roll-up) keeps anonymized daily counts of the audit log, server errors, e-mail log and client errors (LOG_ROLLUPS, exported at GET /api/admin/logs/rollups). The counts name no user, e-mail or IP address, and any group of fewer people than log_rollup_min_group_size is merged into a coarser one. They are kept after the logs themselves are purged. While on, the log purge job counts any day it is about to delete first.",
+  },
+  log_rollup_min_group_size: {
+    valueType: "number" as const,
+    defaultValue: 5,
+    schema: z.number().int().min(MIN_GROUP_SIZE_FLOOR).max(MIN_GROUP_SIZE_CEILING),
+    description:
+      "The fewest distinct people a row of the anonymized daily log counts may describe. A smaller group loses its finer details (browser, app, route and the like) and is merged with others; what is still too small is counted only in the day's total. Applies to days rolled up from now on.",
+  },
+  log_rollup_sync_url: {
+    valueType: "string" as const,
+    defaultValue: "",
+    schema: z.string().refine((value) => value === "" || isUsableSyncUrl(value), {
+      message: "Must be empty or an https URL without a user name or password",
+    }),
+    description:
+      "Where the daily roll-up job (GET /api/admin/logs/roll-up) pushes each day's anonymized log counts, as a signed JSON POST (https only). Empty turns the push off. The push also needs the PRIVATE_LOG_ROLLUP_SYNC_SECRET environment variable (at least 32 characters), which signs each request.",
   },
 } as const satisfies Record<
   string,
