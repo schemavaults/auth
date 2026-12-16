@@ -4,7 +4,7 @@ import { ErrorResponse } from "@/lib/api/schemas";
 import { PURGE_EXPIRED_LOGS_ROUTE, purgeExpiredLogsHandler } from "./purge-handler";
 
 const description =
-  "Applies the retention periods of the security and error logs: deletes the audit log events older than `audit_events_retention_days` days, the captured server errors (`/admin/errors`) older than `server_errors_retention_days` days and the e-mail log entries older than `user_email_log_retention_days` days (each 90 by default; a log whose setting is 0 is left alone), and reports how many rows of each were deleted. " +
+  "Applies the retention periods of the security and error logs: deletes the audit log events older than `audit_events_retention_days` days, the captured server errors (`/admin/errors`) older than `server_errors_retention_days` days and the e-mail log entries older than `user_email_log_retention_days` days (each 180 by default; a log whose setting is 0 is left alone), and reports how many rows of each were deleted. " +
   "Client error reports have their own retention job (`/api/admin/client-errors/purge-expired`). A log that cannot be purged makes the run answer 500 after the others were purged.";
 
 // GET: the scheduled job (cron secret only); POST: platform administrators (session only).

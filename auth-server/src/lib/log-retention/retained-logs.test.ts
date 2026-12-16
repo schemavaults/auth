@@ -23,11 +23,11 @@ describe("RETAINED_LOGS", () => {
     expect(new Set(RETAINED_LOG_NAMES).size).toBe(RETAINED_LOG_NAMES.length);
   });
 
-  test("each log's setting is a 0..3650 day number defaulting to 90 (the privacy policy's period)", () => {
+  test("each log's setting is a 0..3650 day number defaulting to 180 (about six months)", () => {
     for (const log of RETAINED_LOG_NAMES) {
       const definition = SERVER_SETTING_DEFINITIONS[RETAINED_LOGS[log].setting];
       expect(definition.valueType, log).toBe("number");
-      expect(definition.defaultValue, log).toBe(90);
+      expect(definition.defaultValue, log).toBe(180);
       expect(definition.schema.safeParse(0).success, `${log} accepts 0 (keep)`).toBe(true);
       expect(definition.schema.safeParse(3650).success, `${log} accepts 3650`).toBe(true);
       expect(definition.schema.safeParse(3651).success, `${log} refuses 3651`).toBe(false);

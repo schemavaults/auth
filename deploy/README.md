@@ -64,7 +64,7 @@ with `POST` and their session instead; `POST` refuses the cron secret.
 | Endpoint | Schedule (UTC) | What it does |
 | --- | --- | --- |
 | `/api/admin/client-errors/purge-expired` | daily, 03:17 | Deletes client error reports older than the `client_error_reports_retention_days` server setting (default 30) |
-| `/api/admin/logs/purge-expired` | daily, 03:51 | Deletes audit log events, captured server errors and e-mail log entries older than the `audit_events_retention_days`, `server_errors_retention_days` and `user_email_log_retention_days` server settings (default 90 each) |
+| `/api/admin/logs/purge-expired` | daily, 03:51 | Deletes audit log events, captured server errors and e-mail log entries older than the `audit_events_retention_days`, `server_errors_retention_days` and `user_email_log_retention_days` server settings (default 180 each) |
 | `/api/admin/organizations/enforce-mfa-requirements` | daily, 04:43 | Removes members of organizations that require MFA whose grace period ended without MFA (the daily report lists them), and sends the `organization-mfa-required` emails still owed |
 | `/api/admin/account-deletions/process-due` | daily, 05:29 | Deletes the accounts whose self-service deletion grace period ended (skipping disabled and blocked ones, which stay pending), and retries the `account-deletion-scheduled` emails the mail server has not accepted yet |
 | `/api/admin/send-daily-report` | daily, 21:00 | E-mails the 24-hour activity report to the administrator mailing list |

@@ -60,7 +60,7 @@ Both are handled by triggers in the migration, so every deletion path is covered
 
 ## Retention
 
-Events are deleted once they are older than the `audit_events_retention_days` server setting (default 90 days, the
+Events are deleted once they are older than the `audit_events_retention_days` server setting (default 180 days, the
 period the privacy policy gives for security logs; 0 keeps them; editable on `/admin/settings`). The daily scheduled
 job `GET`/`POST /api/admin/logs/purge-expired` (`src/app/api/admin/logs/purge-expired/`, `src/lib/log-retention/`,
 `deleteAuditEventsBefore()` in `src/lib/auth-db/audit-events/`) applies it together with the retention of `ERRORS`

@@ -89,7 +89,7 @@ function fakeDb(
 }
 
 describe("purgeExpiredLogsHandler", () => {
-  test("purges the three logs with the 90-day defaults and reports per-log counts and cutoffs", async () => {
+  test("purges the three logs with the 180-day defaults and reports per-log counts and cutoffs", async () => {
     const { db, deletes, captured } = fakeDb({ deleted: { audit_events: 7, errors: 2, user_email_log: 1 } });
     const before = Date.now();
     const response = await purgeExpiredLogsHandler({ db });
@@ -104,9 +104,9 @@ describe("purgeExpiredLogsHandler", () => {
     expect(body.data?.server_errors?.deleted).toBe(2);
     expect(body.data?.user_email_log?.deleted).toBe(1);
     for (const log of Object.values(body.data ?? {})) {
-      expect(log.retention_days).toBe(90);
-      expect(log.cutoff).toBeGreaterThanOrEqual(before - 90 * DAY_MS);
-      expect(log.cutoff).toBeLessThanOrEqual(Date.now() - 90 * DAY_MS);
+      expect(log.retention_days).toBe(180);
+      expect(log.cutoff).toBeGreaterThanOrEqual(before - 180 * DAY_MS);
+      expect(log.cutoff).toBeLessThanOrEqual(Date.now() - 180 * DAY_MS);
     }
     expect(body.message).toContain("Deleted 7 audit events");
   });

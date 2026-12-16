@@ -4,7 +4,7 @@
 // - an administrator's POST runs it: it deletes the AUDIT_EVENTS, ERRORS and
 //   USER_EMAIL_LOG rows older than the `audit_events_retention_days`,
 //   `server_errors_retention_days` and `user_email_log_retention_days` server
-//   settings (90 days by default) and answers, per log, the setting, the
+//   settings (180 days by default) and answers, per log, the setting, the
 //   number of rows deleted and the cutoff;
 // - recent rows survive it (the administrator's own sign-in stays in their
 //   audit log);
@@ -45,7 +45,7 @@ const SETTINGS = {
   server_errors: "server_errors_retention_days",
   user_email_log: "user_email_log_retention_days",
 } as const;
-const DEFAULT_RETENTION_DAYS = 90;
+const DEFAULT_RETENTION_DAYS = 180;
 
 function setSetting(key: string, value: unknown): Cypress.Chainable<Cypress.Response<unknown>> {
   return cy.request({ method: "PATCH", url: `/api/admin/settings/${key}`, body: { value } }).then((response) => {
