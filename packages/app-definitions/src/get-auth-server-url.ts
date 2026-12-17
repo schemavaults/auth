@@ -33,7 +33,7 @@ function getDefaultAuthServerUrl(environment: SchemaVaultsAppEnvironment) {
     case "production":
       return "https://auth.schemavaults.com";
     case "staging":
-      return "https://auth-staging";
+      return "https://auth-staging.schemavaults.com";
     case "test":
       return "http://schemavaults-auth";
     case "development":

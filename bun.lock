@@ -11,7 +11,7 @@
     },
     "auth-server": {
       "name": "@schemavaults/auth-server",
-      "version": "0.78.11",
+      "version": "0.78.12",
       "dependencies": {
         "@hookform/resolvers": "5.9.1",
         "@schemavaults/app-definitions": "workspace:*",
@@ -66,7 +66,7 @@
     },
     "packages/app-definitions": {
       "name": "@schemavaults/app-definitions",
-      "version": "0.19.1",
+      "version": "0.19.2",
       "dependencies": {
         "zod": "4.6.7",
       },
@@ -84,7 +84,7 @@
     },
     "packages/auth-client-sdk": {
       "name": "@schemavaults/auth-client-sdk",
-      "version": "0.39.3",
+      "version": "0.39.4",
       "dependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "@schemavaults/auth-common": "workspace:*",
@@ -104,7 +104,7 @@
     },
     "packages/auth-common": {
       "name": "@schemavaults/auth-common",
-      "version": "0.44.4",
+      "version": "0.44.5",
       "dependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "crypto-js": "4.2.0",
@@ -124,7 +124,7 @@
     },
     "packages/auth-react-provider": {
       "name": "@schemavaults/auth-react-provider",
-      "version": "0.20.21",
+      "version": "0.20.22",
       "dependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "@schemavaults/auth-client-sdk": "workspace:*",
@@ -156,7 +156,7 @@
     },
     "packages/auth-resource-server-codegen-templates": {
       "name": "@schemavaults/auth-resource-server-codegen-templates",
-      "version": "0.0.203",
+      "version": "0.0.204",
       "devDependencies": {
         "@eslint/js": "9.39.1",
         "@schemavaults/auth-client-sdk": "workspace:*",
@@ -182,7 +182,7 @@
     },
     "packages/auth-server-sdk": {
       "name": "@schemavaults/auth-server-sdk",
-      "version": "0.45.7",
+      "version": "0.45.8",
       "bin": {
         "auth-server-sdk": "./dist/cli.cjs",
       },
@@ -215,7 +215,7 @@
     },
     "packages/auth-ui": {
       "name": "@schemavaults/auth-ui",
-      "version": "0.29.5",
+      "version": "0.29.6",
       "dependencies": {
         "@hookform/resolvers": "5.9.1",
       },
@@ -254,7 +254,7 @@
     },
     "packages/jwt": {
       "name": "@schemavaults/jwt",
-      "version": "0.17.18",
+      "version": "0.17.19",
       "dependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "@schemavaults/auth-common": "workspace:*",
@@ -300,7 +300,7 @@
     },
     "packages/openapi-operations": {
       "name": "@schemavaults/openapi-operations",
-      "version": "0.8.15",
+      "version": "0.8.16",
       "dependencies": {
         "@asteasolutions/zod-to-openapi": "9.1.0",
         "@schemavaults/auth-common": "workspace:*",
@@ -321,7 +321,7 @@
     },
     "packages/trpc-backend-init": {
       "name": "@schemavaults/trpc-backend-init",
-      "version": "0.9.138",
+      "version": "0.9.139",
       "devDependencies": {
         "@schemavaults/app-definitions": "workspace:*",
         "@schemavaults/auth-server-sdk": "workspace:*",
