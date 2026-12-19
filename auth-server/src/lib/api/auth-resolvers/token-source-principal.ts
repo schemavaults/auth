@@ -4,12 +4,12 @@ import type {
   CreateGuardFromTokenSourcesOptions,
   IRouteGuard,
 } from "@schemavaults/auth-server-sdk";
-import { OperationError, type UserAuthPrincipal } from "@schemavaults/openapi-operations";
+import type { UserAuthPrincipal } from "@schemavaults/openapi-operations";
 import getAuthServerAppId from "@/lib/config/auth-server-app-id";
-import isUserInOrganization from "@/lib/isUserInOrganization";
 import RouteGuardFactory from "@/lib/RouteGuardFactory";
 import reportServerException from "@/lib/reportServerException";
 import type { AuthServerApiContext } from "../context";
+import { principalFromRouteGuard } from "./principal-from-route-guard";
 
 /**
  * Verifies one candidate token with the auth server's own route guard
@@ -23,6 +23,9 @@ import type { AuthServerApiContext } from "../context";
  * - a token that verified but was revoked (logout, password reset) fails
  *   the request with 401, whatever other credentials were presented;
  * - a disabled account is refused with 403.
+ *
+ * The principal also carries the token's RFC 8693 actor, so an operation's
+ * `delegatedCallers: "refused"` holds here too (`principalFromRouteGuard()`).
  *
  * Pass `refresh_token_app_id` whenever `source` is a refresh token: every
  * client app's refresh tokens verify against the auth server's keyset, so
@@ -55,38 +58,5 @@ export async function principalFromTokenSource(
     return null;
   }
 
-  if (guard.revoked === true) {
-    throw new OperationError(401, {
-      error: "token_revoked",
-      message: "Authentication failed, token has been revoked",
-    });
-  }
-
-  const user: UserData | null = guard.user;
-  if (!user) return null;
-
-  if (user.disabled) {
-    throw new OperationError(403, {
-      error: "account_disabled",
-      message: "Your account is disabled!",
-    });
-  }
-
-  return {
-    scheme: schemeName,
-    user,
-    isAdmin: user.admin === true,
-    scope: guard.scope,
-    getOrganizationRole: async (organization_id) => {
-      try {
-        return await isUserInOrganization(context.db, user, organization_id);
-      } catch (e: unknown) {
-        // isUserInOrganization() rejects malformed organization ids with a
-        // TypeError; a malformed id can never name an organization the
-        // user belongs to.
-        if (e instanceof TypeError) return false;
-        throw e;
-      }
-    },
-  };
+  return principalFromRouteGuard(context, schemeName, guard);
 }

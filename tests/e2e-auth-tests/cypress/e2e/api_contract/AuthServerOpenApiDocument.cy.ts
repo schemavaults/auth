@@ -16,7 +16,9 @@ interface OpenApiOperationObject {
     schemes: string[];
     routeGuard: "authenticated" | "admin" | null;
     requiredScopes: string[];
+    delegatedCallers?: "allowed" | "refused";
   };
+  responses?: Record<string, { description?: string }>;
 }
 
 interface OpenApiDocumentLike {
@@ -141,6 +143,17 @@ describe("GET /api/openapi.json (auth server)", () => {
       const members = doc.paths["/api/organizations/{organization_id}/members"];
       expect(members?.post?.["x-schemavaults-auth"]?.routeGuard).to.eq("admin");
       expect(members?.get?.["x-schemavaults-auth"]?.routeGuard).to.eq("authenticated");
+
+      // Only the user themselves may read, schedule or cancel their account's
+      // deletion: agents holding a delegated (RFC 8693) token are refused.
+      const accountDeletion = doc.paths["/api/me/account-deletion"];
+      for (const method of ["get", "post", "delete"] as const) {
+        const operation = accountDeletion?.[method];
+        expect(operation?.["x-schemavaults-auth"]?.delegatedCallers, `${method} delegatedCallers`).to.eq("refused");
+        expect(operation?.responses?.["403"]?.description, `${method} 403`).to.include("delegated_caller_refused");
+      }
+      // Operations that do not say otherwise accept delegated callers.
+      expect(profile?.["x-schemavaults-auth"]?.delegatedCallers).to.be.undefined;
 
       // Public operations carry no security requirement.
       for (const [path, method] of [

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import { join, normalize } from "path";
 import { existsSync, readFileSync } from "fs";
 import { buildFrameProtectionHeaderRules } from "./src/lib/security-headers/frame-protection";
+import { buildReferrerPolicyHeaderRules } from "./src/lib/security-headers/referrer-policy";
 
 function isNextStandaloneDockerBuildFlagSet(): boolean {
   return (
@@ -96,6 +97,10 @@ const nextConfig: NextConfig = {
       // Clickjacking protection: forbid framing of every page by any origin
       // (CSP `frame-ancestors 'none'` + legacy `X-Frame-Options: DENY`).
       ...buildFrameProtectionHeaderRules(),
+      // No `Referer` from any page (`Referrer-Policy: no-referrer`): secrets
+      // in query strings (e.g. the account deletion cancellation token) must
+      // not depend on the browser's default referrer policy.
+      ...buildReferrerPolicyHeaderRules(),
     ];
   },
   async redirects() {

@@ -130,7 +130,7 @@ Props are built by `buildAccountDeletionScheduledTemplateProps()` in
 One file per method (`get|post|delete.operation.ts`, re-exported by `operation.ts`),
 catalogue `operations/account.ts`.
 
-- `GET` — `requireAuth({ schemes: sessionSchemes })`. 200 `data: AccountDeletionStatus`
+- `GET` — `requireAuth({ schemes: sessionSchemes, delegatedCallers: "refused" })`. 200 `data: AccountDeletionStatus`
   (`enabled`, `grace_period_days`, `request` or null, `blockers`, `impact`; zod
   schemas in `src/lib/api/domain-schemas/account-deletion.ts`, TypeScript shapes and
   error codes in the client-safe `src/lib/account-deletion/types.ts`). Also what the
@@ -153,8 +153,14 @@ catalogue `operations/account.ts`.
      200 `data: { request }` (`notification_sent` says whether the e-mail went out).
 - `DELETE` — same auth as `POST`, no body. 200, or 404 `account_deletion_not_scheduled`.
 
-Delegated callers (RFC 8693 actors) get 403 `delegated_caller_refused` on `POST` /
-`DELETE`; `GET` accepts them.
+Delegated callers (RFC 8693 actors) get 403 `delegated_caller_refused` on every
+method, `GET` included: the blockers and the impact name the user's organizations,
+which an agent acting for the user has no business reading. The 401 / 403 of all
+three are `accountDeletionSessionErrorResponses` (`shared.ts`). The auth server's
+session resolvers put the verified token's actor on the principal
+(`principalFromRouteGuard()`, `src/lib/api/auth-resolvers/principal-from-route-guard.ts`),
+so the refusal holds even though the auth server's own audience never gets delegated
+tokens. `delegated-callers.test.ts` pins it.
 
 ### `POST /api/auth/account-deletion/cancel` (`API_TAGS.authentication`, catalogue `operations/authentication.ts`)
 
@@ -316,7 +322,9 @@ Pages:
 - `src/app/(client)/auth/cancel-account-deletion/` (`page.tsx` +
   `CancelAccountDeletionPageView.tsx`): public. The server reads `?token=` and passes
   it to the view. The page never submits on load; only its "Keep my account" button
-  posts the token. The token stays in the URL (nothing rewrites it). Without a token
+  posts the token. The token stays in the URL (nothing rewrites it); every
+  response sends `Referrer-Policy: no-referrer` (`src/lib/security-headers/referrer-policy.ts`),
+  so it never leaves the page in a `Referer`. Without a token
   the page shows the error state at once. A 404 `invalid_account_deletion_cancel_token`
   is final: the button goes away and the footer link becomes "Sign in to manage it"
   (`/account/deletion`). Other errors keep the button. On success the page
@@ -337,6 +345,8 @@ the public page `confirm-cancel-account-deletion-button`,
 ## Tests
 
 - Unit: `policy.test.ts`, `account-deletion-template-props.test.ts`,
+  `delegated-callers.test.ts` (the route folder: all three methods refuse delegated
+  tokens, through the real resolvers),
   `scheduled-job-routes.test.ts`, `routes.test.ts`, `page-titles.test.ts`,
   `crawler-policy.test.ts`, `describe-audit-event.test.ts`, and for the daily report
   `buildAccountDeletionsSection.test.ts` and `buildReportHtml.test.ts`.
@@ -357,7 +367,10 @@ the public page `confirm-cancel-account-deletion-button`,
   and `AccountDeletionPage.cy.ts` (the page, the banner, the public cancel page with
   a valid and an invalid token, an administrator seeing the notice and no form). The new routes are also
   in `misc/UnauthenticatedApiRequests.cy.ts`, `admin/RegularUserAdminApiForbidden.cy.ts`,
-  `misc/PageTitles.cy.ts` and `api_contract/AuthServerOpenApiDocument.cy.ts`. The job
+  `misc/PageTitles.cy.ts` and `api_contract/AuthServerOpenApiDocument.cy.ts` (which
+  pins `delegatedCallers: "refused"` and the documented 403 of all three methods).
+  `misc/ReferrerPolicyHeader.cy.ts` pins that the cancellation page (its URL carries
+  the token) sends `Referrer-Policy: no-referrer`. The job
   processes every due request in the database: specs only assert about the accounts
   they created.
 

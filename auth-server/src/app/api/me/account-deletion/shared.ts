@@ -2,7 +2,7 @@ import { ErrorResponse, sessionErrorResponses } from "@/lib/api/schemas";
 
 export const ROUTE = "/api/me/account-deletion";
 
-/** The 401 of every operation here, and the 403 of POST / DELETE (delegated callers are refused). */
+/** The 401 and 403 of every operation here (all of them refuse delegated callers). */
 export const accountDeletionSessionErrorResponses = {
   401: sessionErrorResponses[401],
   403: {
