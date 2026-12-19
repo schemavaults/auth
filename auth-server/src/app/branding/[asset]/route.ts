@@ -58,8 +58,9 @@ function buildAssetHeaders(
     "X-Content-Type-Options": "nosniff",
     // Defense-in-depth for admin-uploaded SVG favicons: never execute
     // scripts/loads if the asset URL is opened as a document. This route
-    // owns its CSP (next.config.ts leaves /branding/* out of its own CSP
-    // rule), so it repeats the site-wide clickjacking directive.
+    // owns its CSP (next.config.ts leaves /branding/* and the /favicon.ico
+    // rewrite out of its own CSP rule), so it repeats the site-wide
+    // clickjacking directive.
     "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; sandbox; ${FRAME_ANCESTORS_NONE_DIRECTIVE}`,
   };
 }

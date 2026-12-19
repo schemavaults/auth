@@ -4,7 +4,9 @@
 // `headers()` rules of auth-server/next.config.ts, built by
 // auth-server/src/lib/security-headers/frame-protection.ts. /branding/*
 // route handlers send their own stricter CSP, which must keep the
-// frame-ancestors directive.
+// frame-ancestors directive, and so does /favicon.ico, which next.config.ts
+// rewrites onto /branding/favicon (header rules match the requested path,
+// so the site-wide CSP would otherwise replace the route's sandbox).
 //
 // cy.request() reads the server's raw response headers. Cypress strips both
 // headers from pages it loads with cy.visit(), so they do not block the suite.
@@ -76,15 +78,17 @@ describe("Clickjacking protection headers", () => {
     });
   });
 
-  it("keeps the branding assets' own sandbox CSP, with framing forbidden", () => {
-    cy.request({ method: "GET", url: "/branding/favicon" }).then((response) => {
-      expect(response.status).to.eq(200);
-      const csp: string = String(response.headers["content-security-policy"]);
-      const directives: string[] = csp.split(";").map((d) => d.trim());
-      expect(directives).to.include("default-src 'none'");
-      expect(directives).to.include("sandbox");
-      expect(directives).to.include(FRAME_ANCESTORS_NONE);
-      expect(response.headers["x-frame-options"]).to.eq("DENY");
+  for (const url of ["/branding/favicon", "/favicon.ico"]) {
+    it(`keeps the branding assets' own sandbox CSP at ${url}, with framing forbidden`, () => {
+      cy.request({ method: "GET", url }).then((response) => {
+        expect(response.status).to.eq(200);
+        const csp: string = String(response.headers["content-security-policy"]);
+        const directives: string[] = csp.split(";").map((d) => d.trim());
+        expect(directives, `${url} CSP`).to.include("default-src 'none'");
+        expect(directives, `${url} CSP`).to.include("sandbox");
+        expect(directives, `${url} CSP`).to.include(FRAME_ANCESTORS_NONE);
+        expect(response.headers["x-frame-options"]).to.eq("DENY");
+      });
     });
-  });
+  }
 });
