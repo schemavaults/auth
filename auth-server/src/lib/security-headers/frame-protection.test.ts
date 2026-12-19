@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 // with (server/lib/router-utils/filesystem.js `buildCustomRoute`).
 import { modifyRouteRegex } from "next/dist/lib/redirect-status";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+import { buildRewriteRules } from "@/lib/next-config/rewrites";
 import {
   buildFrameProtectionHeaderRules,
   FRAME_ANCESTORS_NONE_DIRECTIVE,
+  ROUTE_HANDLER_OWNED_CSP_REWRITE_SOURCES,
   ROUTE_HANDLER_OWNED_CSP_SEGMENTS,
   X_FRAME_OPTIONS_DENY,
 } from "./frame-protection";
@@ -49,6 +51,11 @@ const FRAMEABLE_LOOKING_PATHS: readonly string[] = [
   "/branding-guidelines",
   "/brandingx/favicon",
   "/admin/branding",
+  // Only the exact rewritten `/favicon.ico` path is route-owned.
+  "/favicon.png",
+  "/favicon.icon",
+  "/favicon.ico/extra",
+  "/static/favicon.ico",
 ];
 
 describe("frame protection headers", () => {
@@ -67,6 +74,8 @@ describe("frame protection headers", () => {
     "/branding/icon",
     "/branding/opengraph",
     "/branding/",
+    // Rewritten onto /branding/favicon.
+    "/favicon.ico",
   ])(
     "%s keeps its route handler's own CSP but still gets X-Frame-Options",
     (pathname) => {
@@ -84,6 +93,30 @@ describe("frame protection headers", () => {
   test("route-owned CSP segments are single path segments", () => {
     for (const segment of ROUTE_HANDLER_OWNED_CSP_SEGMENTS) {
       expect(segment).toMatch(/^[a-z0-9-]+$/);
+    }
+  });
+
+  // A rewrite's response gets the headers of the path the browser asked
+  // for: a rewrite onto a route-owned CSP handler must be left out of the
+  // CSP rule, or Next.js drops the handler's stricter policy.
+  const rewritesOntoRouteOwnedCsp: string[] = buildRewriteRules()
+    .filter((rewrite) => ROUTE_HANDLER_OWNED_CSP_SEGMENTS.includes(rewrite.destination.split("/")[1] ?? ""))
+    .map((rewrite) => rewrite.source);
+
+  test("every rewrite onto a route-owned CSP handler keeps the handler's CSP", () => {
+    expect(rewritesOntoRouteOwnedCsp).toContain("/favicon.ico");
+    for (const source of rewritesOntoRouteOwnedCsp) {
+      expect(headersFor(source), source).toEqual({ "X-Frame-Options": X_FRAME_OPTIONS_DENY });
+    }
+  });
+
+  test("only such rewrites are left out of the CSP rule", () => {
+    expect([...ROUTE_HANDLER_OWNED_CSP_REWRITE_SOURCES].sort()).toEqual([...rewritesOntoRouteOwnedCsp].sort());
+  });
+
+  test("the other rewrites keep the frame-ancestors CSP", () => {
+    for (const { source } of buildRewriteRules().filter((r) => !rewritesOntoRouteOwnedCsp.includes(r.source))) {
+      expect(headersFor(source)["Content-Security-Policy"], source).toBe(FRAME_ANCESTORS_NONE_DIRECTIVE);
     }
   });
 });

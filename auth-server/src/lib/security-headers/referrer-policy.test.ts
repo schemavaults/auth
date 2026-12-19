@@ -65,6 +65,9 @@ const PATHS: readonly string[] = [
   "/favicon.ico",
 ];
 
+/** Paths whose route handler sends its own CSP (`/favicon.ico` is rewritten onto one). */
+const ROUTE_OWNED_CSP_PATHS: readonly string[] = ["/branding/favicon", "/branding/icon", "/branding/opengraph", "/favicon.ico"];
+
 /** The `src/` tree's non-test source files, relative to `src/`. */
 function sourceFiles(): { path: string; text: string }[] {
   const src: string = join(import.meta.dir, "..", "..");
@@ -80,7 +83,7 @@ describe("referrer policy header", () => {
     });
   });
 
-  test.each(PATHS.filter((pathname) => !pathname.startsWith("/branding/")))(
+  test.each(PATHS.filter((pathname) => !ROUTE_OWNED_CSP_PATHS.includes(pathname)))(
     "%s gets the referrer policy next to the frame protection headers",
     (pathname) => {
       expect(headersFor(nextConfigHeaderRules(), pathname)).toEqual({
@@ -91,7 +94,7 @@ describe("referrer policy header", () => {
     },
   );
 
-  test.each(["/branding/favicon", "/branding/icon", "/branding/opengraph"])(
+  test.each(ROUTE_OWNED_CSP_PATHS)(
     "%s keeps its route handler's own CSP and gets the referrer policy",
     (pathname) => {
       expect(headersFor(nextConfigHeaderRules(), pathname)).toEqual({

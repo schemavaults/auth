@@ -72,10 +72,12 @@ describe("Referrer-Policy header", () => {
   });
 
   it("applies to the branding assets, whose route handler sends its own CSP", () => {
-    cy.request({ method: "GET", url: "/branding/favicon" }).then((response) => {
-      expect(response.status).to.eq(200);
-      expect(String(response.headers["content-security-policy"])).to.include("sandbox");
-      expectNoReferrer(response, "/branding/favicon");
-    });
+    for (const url of ["/branding/favicon", "/favicon.ico"]) {
+      cy.request({ method: "GET", url }).then((response) => {
+        expect(response.status, `${url} status`).to.eq(200);
+        expect(String(response.headers["content-security-policy"]), `${url} CSP`).to.include("sandbox");
+        expectNoReferrer(response, url);
+      });
+    }
   });
 });
