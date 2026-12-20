@@ -1,0 +1,79 @@
+# AWS SAM template: a DynamoDB table (on-demand) and a Lambda function URL
+# that receives the auth server's signed daily log rollup pushes.
+#
+#   cd log-rollup-sinks/aws-dynamodb
+#   sam deploy --guided   # stack name e.g. schemavaults-log-rollups, region e.g. ca-central-1
+#
+# Then set the auth server's `log_rollup_sync_url` setting to the FunctionUrl
+# output, and its PRIVATE_LOG_ROLLUP_SYNC_SECRET to the same SyncSecret.
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: SchemaVaults auth server - anonymized log rollup receiver (DynamoDB)
+
+Parameters:
+  SyncSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: The same value as the auth server's PRIVATE_LOG_ROLLUP_SYNC_SECRET (openssl rand -hex 32)
+  TableName:
+    Type: String
+    Default: schemavaults-log-rollups
+
+Resources:
+  RollupsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  ReceiverFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Receives signed log rollup pushes from the SchemaVaults auth server
+      CodeUri: ..
+      Handler: aws-dynamodb/index.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref RollupsTable
+          SYNC_SECRET: !Ref SyncSecret
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:BatchWriteItem
+              Resource: !GetAtt RollupsTable.Arn
+      # Public URL; every request is checked against the HMAC signature before anything is written.
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  ReceiverLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ReceiverFunction}
+      RetentionInDays: 30
+
+Outputs:
+  FunctionUrl:
+    Description: Set the auth server's log_rollup_sync_url to this
+    Value: !GetAtt ReceiverFunctionUrl.FunctionUrl
+  Table:
+    Value: !Ref RollupsTable

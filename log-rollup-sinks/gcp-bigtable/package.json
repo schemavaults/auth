@@ -1,0 +1,13 @@
+{
+  "name": "schemavaults-log-rollup-receiver-bigtable",
+  "private": true,
+  "description": "Cloud Run function storing the SchemaVaults auth server's anonymized log rollups in Bigtable (deployed by deploy.sh, which places this file at the source root)",
+  "type": "module",
+  "main": "gcp-bigtable/index.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@google-cloud/bigtable": "^7.6.4"
+  }
+}
