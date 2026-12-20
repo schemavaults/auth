@@ -1,0 +1,9 @@
+{
+  "name": "schemavaults-log-rollup-sinks",
+  "private": true,
+  "description": "Receivers for the auth server's anonymized log rollup push (not a workspace package: each receiver deploys on its own)",
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  }
+}
